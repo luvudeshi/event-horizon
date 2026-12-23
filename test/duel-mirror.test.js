@@ -1,4 +1,19 @@
 import test from 'node:test'; import assert from 'node:assert/strict'; import { Game, Bot, rng } from '../src/game.js'; import { mouseFor, solve } from '../src/physics.js';
+test('duels never spawn waves and a player hit consumes one bolt and one hit point', () => {
+  const g = new Game({ seed: 2, mode: 'duel' });
+  assert.deepEqual(g.things, []);
+  for (let i = 0; i < 300; i++) g.step(1 / 60);
+  assert.deepEqual(g.things, []);
+  const hp = g.players[1].hp;
+  assert.ok(g.fire(0));
+  const b = g.bolts[0];
+  g.collide(b, { p: g.posOf(1), v: b.sim.v }, g.t);
+  assert.equal(g.players[1].hp, hp - 1);
+  assert.ok(b.dead);
+  g.tick(1 / 120);
+  assert.ok(!g.bolts.includes(b));
+});
+
 test('the seats are exact mirror images: mirrored hands give mirrored games', () => {
   let hits = 0;
   for (let seed = 1; seed <= 12; seed++) {
