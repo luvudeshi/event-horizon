@@ -3,6 +3,13 @@ import * as P from '../src/physics.js';
 const r = (() => { let s = 5; return () => (s = (s * 16807) % 2147483647) / 2147483647; })();
 const pt = (a, b) => { const v = P.nrm([r() - .5, r() - .5, r() - .5]); return P.mul(v, a + r() * (b - a)); };
 
+test('focal length scales with aspect up to 1.25', () => {
+  assert.equal(P.focalFor(.4), 1.55 * .55);
+  assert.equal(P.focalFor(1), 1.55 * .8);
+  assert.equal(P.focalFor(1.25), 1.55);
+  assert.equal(P.focalFor(2), 1.55);
+});
+
 test('inverse lens agrees with tracing the light ray in 3D', () => {
   const err = [];
   for (let i = 0; i < 300; i++) for (const image of [0, 1]) {
@@ -31,6 +38,12 @@ test('solver finds a shot, including round the hole', () => {
   let ok = 0; const N = 150;
   for (let i = 0; i < N; i++) { const cam = P.camera(r() * 6, .17), p = i % 2 ? pt(4.4, 9) : P.add(P.mul(cam.E, -.8), pt(0, 2)); if (P.solve(cam.E, 1.7, () => p).dist < .7) ok++; }
   console.log('solved', ok, '/', N); assert.ok(ok / N > .95);
+});
+test('solver stops sampling within a ring after finding a tight shot', () => {
+  let calls = 0;
+  const best = P.solve([0, 0, 10], 1, () => { calls++; return [0, 2, -5]; });
+  assert.ok(best.dist <= .3);
+  assert.ok(calls < 10_000, `expected early stop, got ${calls} posAt calls`);
 });
 test('crosshair and bot aiming agree', () => {
   for (let i = 0; i < 100; i++) { const mx = r() * 1.6 - .8, my = r() * 1.6 - .8, d = P.aimDir(P.camera(1, .17, mx, my, 1.7), mx, my), [x, y] = P.mouseFor(1, .17, 1.7, d); assert.ok(Math.hypot(x - mx, y - my) < .02); }
