@@ -1,0 +1,11 @@
+{
+  "name": "event-horizon",
+  "version": "0.1.0",
+  "description": "A sniper duel around a black hole, where light lies to you.",
+  "type": "module",
+  "license": "MIT",
+  "scripts": {
+    "start": "node serve.js",
+    "test": "node --test"
+  }
+}
