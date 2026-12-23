@@ -16,7 +16,7 @@ Two glass colours, g at the root and g2 at the tip, first both col, then:
 - **Kind 7**: g = mix(col, 1.7col + .02, hs), g2 = mix(1.6col, [1, .9, .74], .6). If row > .5: g2 = [1, .82, .5].
 - **Kind 4**: hy = p.y - .4 + .12hs; g = mix([2.6, 1.3, .9], [1.1, .03, .4], S(-.8, -.42, hy)); g = mix(g, [.42, .02, .8], S(-.32, .4, hy)); g2 = mix(g, [.9, .25, 1], .5).
 - **Otherwise, code < 200** (the crown): g = mix([1, .2, .015], [1, .05, .02], hs), g2 = [1, .6, .16].
-- **Otherwise** (the great wings): if row > .5: g = mix([.75, 0, .02], [1, .05, .02], hs), g2 = [1, .28, .04]. Else g = mix([.5, 0, .03], [.16, 0, .14], hs), g2 = mix([.02, .03, .35], [.05, .10, 1.1], 1 - min(gO, 1)).
+- **Otherwise** (the great wings): if row > .5: g = mix([.75, 0, .02], [1, .05, .02], hs), g2 = [1, .28, .04]. Else g = mix([.5, 0, .03], [.16, 0, .14], hs), g2 = mix([.02, .03, .35], [.05, .10, 1.1], 1 - min(gO, 1)). Write this last case as two assignments, one for g and one for g2, each a single `row > .5 ? … : …`, not as an if with an else.
 
 Then:
 1. g = mix(g, g2, S((.35 for kind 2, else .5), 1, v)).

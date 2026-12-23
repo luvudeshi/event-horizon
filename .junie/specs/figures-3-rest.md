@@ -46,14 +46,14 @@ q = p - (0, -.08, .12). d = length(q.x, |q.y| + .4) - .78. Then d = length(max(d
 8. take(h, fan(w, 1.42, .74, 6, .115, .12, .52, 0)). take(h, fan(w - (0, 0, .055), .72, .7, 5, .105, .16, .35, 10)).
 
 ## Every other number (5, boss): the seraph, ring upon ring of wings and eyes closed over one central eye
-It uses the joints of page 1. Each part is measured only near where it can be; elsewhere a safe lower bound is kept in gb. The bounds shape how the ray steps, so they are part of the picture.
+It uses the joints of page 1. Each part is measured only near where it can be; elsewhere a safe lower bound is kept in gb. The bounds shape how the ray steps, so they are part of the picture. Before step 1 copy the three globals into local floats, `float o = jo, oc = joc, oR = joR;`, and use only the locals in this branch (jo, joc and joR below mean them).
 
 1. Add (length(p - (0, 0, -.02)) - .3, 7, 0, 0). R3 = length(p). gb = 1000.
 2. **The inner ring.** If R3 < .5: q = p; yz pair = jIt·pair; then xy pair = jI·pair; add (band(q, .36, .022, .05), 1, 0, 0); e = petal(q.xy, 12, id); add (length(e.x, e.y - .365, q.z - .01) - .062, 3, .6, id). Otherwise gb = R3 - .43.
 3. **The crown of small feathers.** If R3 > .23 and R3 < .98: q = p; xy pair = jC·pair; e = petal(q.xy, 18, id); w = (e.x, e.y - .31, q.z - .08); yz pair of w by rot(-A) with A = mix(2.75, .42 + .1·sin(1.3T + 1.9id) - .45gA, joc) (the minus is outside the whole mix); take(h, blade(w, (.42 + .1·mod(id, 2))·mix(.72, 1, joc), .052, .35, 100 + id)). Otherwise gb = min(gb, .3 - R3 if R3 < .3, else R3 - .92).
 4. **The outer ring**, which widens like an iris. Rr = mix(.3, .8, joR). es = mix(.03, .088, joR). If R3 > Rr - .18 and R3 < Rr + .2: q = p; xy pair = jR·pair; s = mix(.4, 1, joR); add (band(q, Rr, .03s, .05s), 1, 0, 0); e = petal(q.xy, 20, id); add (length(e.x, e.y - Rr - .005, q.z - .01) - es, 3, .6, id + 30). Otherwise gb = min(gb, Rr - .09 - R3 if R3 < Rr, else R3 - Rr - .1).
 5. **The six great wings.** If R3 < .22: gb = min(gb, .29 - R3). Otherwise q = p, q.x = |q.x|, q.z += .12, pa = atan(q.x, q.y), and the wedge i0 = 2 if pa > 1.95, 1 if pa > .93, else 0. For i = 0, 1, 2 (f = float(i)):
-   - When jo >= 1 and i is not i0, `continue` if either |i - i0| > 1 or |pa - edge| > .22, where edge = 1.95 if the larger of i and i0 is 2, else .93.
+   - When jo >= 1 and i is not i0, `continue` if either |i - i0| > 1 or |pa - edge| > .22, where edge = 1.95 if the larger of i and i0 is 2, else .93. Write this as a single `if (all of it joined with && and ||) continue;`, comparing the ints as ints, with edge as a `? :` inside the condition, not as nested ifs.
    - oi = wO[i], t = 1 - oi, sp = wS[i]. w = q - wP[i]; xy pair = wA[i]·pair; then xz pair = wZ[i]·pair.
    - ww = w·w. dr = mix(-.34 if i is 2 else .42, .4, oi). bw = mix(.14, .05, oi) - .3gA. oa = atan(w.x, w.y); then oa = max(-oa, oa - sp).
    - lb = max(first, second): first = length(w.xy)·sin(min(oa, 1.57)) - .12 if oa > 0, else -1; second = (|w.z + bw·w.y²| - .17)·.7.

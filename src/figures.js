@@ -74,7 +74,7 @@ vec4 fan(vec3 p, float L, float spread, float n, float W, float bow, float drop,
   p.y -= .16;
   p.z += .05 * k + .012 * mod(i, 2.);
   L *= 1. - drop * k * k - .05 * mod(3. * i, 2.);
-  if (gB > 0.) L *= 1. - .7 * gB * hash1(7.3 * i + code);
+  L *= gB > 0. ? 1. - .7 * gB * hash1(7.3 * i + code) : 1.;
   return blade(p, L, W, bow, code + i);
 }
 
@@ -307,6 +307,7 @@ vec4 map(int ty, vec3 p) {
     take(h, fan(w - vec3(0., 0., .055), .72, .7, 5., .105, .16, .35, 10.));
   } else {
     // Seraph.
+    float o = jo, oc = joc, oR = joR;
     take(h, vec4(length(p - vec3(0., 0., -.02)) - .3, 7., 0., 0.));
     float R3 = length(p);
     float gb = 1000.;
@@ -327,19 +328,19 @@ vec4 map(int ty, vec3 p) {
       q.xy = jC * q.xy;
       vec2 e = petal(q.xy, 18., id);
       vec3 w = vec3(e.x, e.y - .31, q.z - .08);
-      float A = mix(2.75, .42 + .1 * sin(1.3 * T + 1.9 * id) - .45 * gA, joc);
+      float A = mix(2.75, .42 + .1 * sin(1.3 * T + 1.9 * id) - .45 * gA, oc);
       w.yz = rot(-A) * w.yz;
-      take(h, blade(w, (.42 + .1 * mod(id, 2.)) * mix(.72, 1., joc), .052, .35, 100. + id));
+      take(h, blade(w, (.42 + .1 * mod(id, 2.)) * mix(.72, 1., oc), .052, .35, 100. + id));
     } else {
       gb = min(gb, R3 < .3 ? .3 - R3 : R3 - .92);
     }
 
-    float Rr = mix(.3, .8, joR);
-    float es = mix(.03, .088, joR);
+    float Rr = mix(.3, .8, oR);
+    float es = mix(.03, .088, oR);
     if (R3 > Rr - .18 && R3 < Rr + .2) {
       vec3 q = p;
       q.xy = jR * q.xy;
-      float s = mix(.4, 1., joR);
+      float s = mix(.4, 1., oR);
       take(h, vec4(band(q, Rr, .03 * s, .05 * s), 1., 0., 0.));
       vec2 e = petal(q.xy, 20., id);
       take(h, vec4(length(vec3(e.x, e.y - Rr - .005, q.z - .01)) - es, 3., .6, id + 30.));
@@ -357,10 +358,7 @@ vec4 map(int ty, vec3 p) {
       int i0 = pa > 1.95 ? 2 : pa > .93 ? 1 : 0;
       for (int i = 0; i < 3; i++) {
         float f = float(i);
-        if (jo >= 1. && i != i0) {
-          float edge = max(i, i0) == 2 ? 1.95 : .93;
-          if (abs(float(i - i0)) > 1. || abs(pa - edge) > .22) continue;
-        }
+        if (o >= 1. && i != i0 && (abs(i - i0) > 1 || abs(pa - (max(i, i0) == 2 ? 1.95 : .93)) > .22)) continue;
         float oi = wO[i];
         float t = 1. - oi;
         float sp = wS[i];
@@ -595,13 +593,8 @@ void thing(int k, vec3 m, vec3 d, float px, float ghost, inout vec3 c, inout flo
             g = mix(vec3(1., .2, .015), vec3(1., .05, .02), hs);
             g2 = vec3(1., .6, .16);
           } else {
-            if (row > .5) {
-              g = mix(vec3(.75, 0., .02), vec3(1., .05, .02), hs);
-              g2 = vec3(1., .28, .04);
-            } else {
-              g = mix(vec3(.5, 0., .03), vec3(.16, 0., .14), hs);
-              g2 = mix(vec3(.02, .03, .35), vec3(.05, .10, 1.1), 1. - min(gO, 1.));
-            }
+            g = row > .5 ? mix(vec3(.75, 0., .02), vec3(1., .05, .02), hs) : mix(vec3(.5, 0., .03), vec3(.16, 0., .14), hs);
+            g2 = row > .5 ? vec3(1., .28, .04) : mix(vec3(.02, .03, .35), vec3(.05, .10, 1.1), 1. - min(gO, 1.));
           }
           g = mix(g, g2, smoothstep(ty == 2 ? .35 : .5, 1., v));
           float ao = row > .5 ? mix(.45, 1.1, smoothstep(0., .5, v)) : mix(.12, 1.15, smoothstep(.12, .72, v));
@@ -826,8 +819,7 @@ void thing(int k, vec3 m, vec3 d, float px, float ghost, inout vec3 c, inout flo
       vec3 t1 = normalize(cross(nn, abs(nn.y) > .8 ? vec3(1., 0., 0.) : vec3(0., 1., 0.)));
       vec3 t2 = cross(nn, t1);
       vec2 s = vec2(dot(hh, t1), dot(hh, t2));
-      float e;
-      float au = 0.;
+      float au = 0., e;
       if (fea) {
         float v = .45 * s.y / sz + .5;
         e = min(.3 * sz * sqrt(max(4. * v * (1. - v), 0.)) - abs(s.x), (1. - abs(2. * v - 1.)) * sz);
@@ -858,8 +850,7 @@ void thing(int k, vec3 m, vec3 d, float px, float ghost, inout vec3 c, inout flo
       } else {
         k0 = col;
       }
-      float X = fea ? 1. - .3 * smoothstep(.05, .02, px) * (.5 + .5 * sin(34. * (s.y - abs(s.x)) / sz)) : 1.;
-      sb = pow(k0, vec3(1.5)) * (.45 + .8 * r.z + .55 * (s.x + s.y) / sz) * (1. + 1.4 * fl * fl) * (1. - .85 * (fea ? au : edge)) * X + (vec3(1., .72, .4) * .3 + .7 * k0) * gl * 2.6;
+      sb = pow(k0, vec3(1.5)) * (.45 + .8 * r.z + .55 * (s.x + s.y) / sz) * (1. + 1.4 * fl * fl) * (1. - .85 * (fea ? au : edge)) * (fea ? 1. - .3 * smoothstep(.05, .02, px) * (.5 + .5 * sin(34. * (s.y - abs(s.x)) / sz)) : 1.) + (vec3(1., .72, .4) * .3 + .7 * k0) * gl * 2.6;
       if (close > 0.) {
         float cut1 = fea ? abs(s.y - .9 * abs(s.x) - .5 * (r2.y - .5) * sz) : abs(2. * s.x * (r.x - .5) + .7 * s.y + .7 * (r.z - .5) * sz);
         float le = min(e - .012, cut1 * (fea ? 1. : 1.2));

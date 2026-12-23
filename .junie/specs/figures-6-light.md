@@ -41,7 +41,7 @@ For i = 0 .. number-1 (n = float(i)); a ray that misses leaves with `continue`:
 5. nn = normalize((sin(50·r.y + 7g·(r.z + .4)), cos(40·r.z + 6g), sin(30·r.x + 5g)) + .001). dn = d·nn; if |dn| < .06: dn = .06·sign(dn + 1e-5).
 6. t = ((ce - m)·nn)/dn. If t > z1: continue. (A piece behind the camera is not excluded here.)
 7. hh = m + d·t - ce. t1 = normalize(cross(nn, (1, 0, 0) if |nn.y| > .8, else (0, 1, 0))). t2 = cross(nn, t1). s = (hh·t1, hh·t2).
-8. The distance inside its edge, e, and au = 0:
+8. Declare `float au = 0., e;` in this order (au first; the form matters, see page 1). The distance inside its edge is e:
    - fea: v = .45·s.y/sz + .5; e = min(.3·sz·sqrt(max(4v(1 - v), 0)) - |s.x|, (1 - |2v - 1|)·sz); au = S(.018 + px, 0, |s.x|).
    - else kind 3: e = min(.13sz - |s.x|, 1.2sz - |s.y|).
    - else kind 1: s.x *= 1 + r.z (s stays changed); q1 = atan(s.y, s.x)·.7958; e = .5sz - length(s)·cos((fract(q1) - .5)·1.2566).
@@ -49,7 +49,7 @@ For i = 0 .. number-1 (n = float(i)); a ray that misses leaves with `continue`:
 9. cv = S(-.4px, .6px, e)·S(.34, .17, sz/max(length(ce + hh - eye), .01)). If cv <= .02: continue. z1 = t.
 10. gl = |reflect(d, nn)·L|^10. edge = S(.05 + px, 0, e).
 11. k0, its glass, first that applies: kind 1: mix([1, .12, .01], [1, .6, .15], r.z). r2.y > .78: [1, .55, .16]. Kind 5: [.2, .03, .75] if r2.x > .55, else [1, .09, .05]. Kind 6: mix(col, [1, .55, .16], .4). Else col.
-12. sb = k0^1.5·(.45 + .8·r.z + .55·(s.x + s.y)/sz)·(1 + 1.4fl²)·(1 - .85·(au if fea, else edge))·X + ([1, .72, .4]·.3 + .7k0)·gl·2.6, where X = 1 - .3·S(.05, .02, px)·(.5 + .5·sin(34·(s.y - |s.x|)/sz)) if fea, else 1.
+12. sb = k0^1.5·(.45 + .8·r.z + .55·(s.x + s.y)/sz)·(1 + 1.4fl²)·(1 - .85·(au if fea, else edge))·X + ([1, .72, .4]·.3 + .7k0)·gl·2.6, where X = 1 - .3·S(.05, .02, px)·(.5 + .5·sin(34·(s.y - |s.x|)/sz)) if fea, else 1. X is only a name on this page: write the choice `(fea ? … : 1.)` directly inside the product, with no variable.
 13. If close > 0, near enough to see how it was made: cut1 = |s.y - .9|s.x| - .5·(r2.y - .5)·sz| if fea, else |2·s.x·(r.x - .5) + .7·s.y + .7·(r.z - .5)·sz|. le = min(e - .012, cut1·(1 if fea, else 1.2)). ream = .62 + .8·n3((34·s.x + 6·s.y, 5·s.y, 60·r.x)). sb *= mix(1, ream·(.06 + .94·S(.012, .022 + px, le)), close). sb += [1, .66, .3]·.12·close·S(.008 + px, 0, |e - .012|).
 14. sa = cv (so the piece found last, which is the nearest, replaces the earlier one entirely).
 
