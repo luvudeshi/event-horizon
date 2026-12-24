@@ -43,14 +43,14 @@ Real HTML buttons stay under the drawn windows (transparent, exact same place, v
 
 ## What each moment is
 - **Title.** As in the picture. After 20 s alone it shows 25 s of a bot playing, name small, then returns.
-- **The cathedral** starts dark. Windows light where kills are seen and stay lit; long chains and a quasar set them blazing. **Act 1** cobalt, ruby and gold, seen from low down. **Act 2** violet and emerald, seen from above. **Act 3** ash, moonlit silver and black glass until the second form sets it alight, then ruby and black, from very low.
+- **The cathedral** starts dark. Windows light where kills are seen and stay lit; long chains and a quasar set them blazing. **Act 1** cobalt, ruby and gold, seen from low down. **Act 2** violet and emerald, seen from above. **Act 3** ash, moonlit silver and black glass until the second form sets it alight, then ruby and black, from very low. The merge brings back cobalt, ruby and gold.
 - **Pick.** Two reliquaries of glass, each showing its power without words: split a trefoil of three flames, blast a bursting heart, echo two nested bells, lens a clear eye-shaped crystal.
 - **Focus.** Colour drains to candle-gold and blue shadow, the trace burns brighter, targets keep full colour. **Heat** is a side window filling. **Quasar**: the window blows out, two pillars of white-gold fire, every pane alight.
 - **Warden.** The rose goes dim and grey around it, so its steel-blue wings never read as petals.
 - **Kill.** Its panes fly apart and fall toward the hole. **Shield break**: feathers torn loose. **Diver lost**: its light goes out as it crosses the edge.
 - **Bullet ride.** The shot is a thread of molten gold; the count of degrees in large cut figures.
-- **Boss.** Rises, opens, stares; charging, every eye turns; struck, an eye of its count shuts; shielded, its wings close by half and its eyes stay open; its wheel always faces the player. Its first form is crimson and gold, without cobalt. **Second form**: the windows go out, the view is drawn to it for a moment, the wheel breaks, the wings burn, the bare eye comes close.
-- **The collision.** Slain, the eye falls in on itself and a second hole opens. Two holes circle, the glass disc is torn into streams between them, they join in a white ring, and every window lights as the wave passes.
+- **Boss.** Rises, opens, stares; charging, every eye turns; struck, an eye of its count shuts; shielded, its wings close by half and its eyes stay open; its wheel always faces the player. Its first form is crimson and gold, without cobalt. It can fold its wings and hide behind the hole, where its light becomes a burning ring. **Second form**: it sets the cold windows alight, outward from where it is; the view is drawn to it for a moment, the wheel breaks, the wings burn, the bare eye comes close.
+- **The collision.** It is played: the player shoots while both holes circle. They join in a white ring, and gold light runs along the stone as the wave passes.
 - **Bell**: gilt bronze, small blue windows, cracks that glow. **Rosary**: red cut jewels on a chain of gilt links that bends with the light.
 - **You are hit.** The picture cracks along lead lines at the edges for a moment, ruby light, then mends.
 - **Two players.** A stone mullion divides the picture; amber seat and cobalt seat; five candles each; the rival is a small winged archer in their colour.

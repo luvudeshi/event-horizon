@@ -34,11 +34,11 @@ Left alone for 20 seconds, the title lets a bot play. Any press starts your turn
 
 ## How a run goes
 
-1. **Shoot what you see** (15 s). Shots follow exactly the same curve as light, so aiming at a target's image works. This is the whole tutorial. Near the end a gilt bell comes down.
+1. **Shoot what you see** (15 s). Shots follow exactly the same curve as light, so aiming at a target's image works. This is the whole tutorial. A large green rose hangs before the hole when the run begins; its burst lights the first windows. Near the end a gilt bell comes down.
 2. **Choose a power** by shooting it: split shot, echo, blast or lens.
 3. **Now the light lies** (28 s). Your seat rises and you look down on the hole. Shots bend 1.7 times as hard as light. The glowing trace shows the truth. A rosary circles the hole, and later there may be a second bell.
-4. Choose again, then **you are not alone** (up to 45 s): a seraph, a wheel of eyes and wings that always faces you and fires curved shots back. When it is nearly beaten the wheel breaks, the wings burn, and the bare eye comes close and throws burning feathers. Shoot them down, for each one that hits you heals it, then the eye.
-5. **Bring it down** and its eye slides aside; after 0.85 seconds a second black hole opens. At 2.1 seconds the 14-second dance begins: shoot as both holes bend the shots, targets arrive in waves, points count double, and nothing can hurt you. A kill between the holes is labelled **BETWEEN** and earns 600 extra base points once per shot. The holes merge at 16.1 seconds, and the fall ends at 18.1. Escape skips to the merge, then a second press goes to the end screen; the win is kept.
+4. Choose again, then **you are not alone** (up to 45 s): a seraph, a wheel of eyes and wings that always faces you and fires curved shots back. The cathedral goes cold and dark. Once or twice the seraph hides straight behind the hole; only a shot sent round the rim finds it. When it is nearly beaten, it sets the whole place alight: the wheel breaks, the wings burn, and the bare eye comes close and throws burning feathers. Shoot them down first, for each one that hits you heals it, then shoot the eye.
+5. **Bring it down** and a second black hole opens. For fourteen seconds, shoot while both holes bend your shots and targets come in waves. Everything counts double; nothing can hurt you. A shot between the holes earns extra points. Then they become one. Escape skips to the merge and then to the end, and the win is kept.
 
 Targets behave differently. Volatile ones explode and set off their neighbours. Wardens carry a shield that faces you, so curve a shot round the hole into their back or break it with a heavy shot. Comets are quick and valuable. Divers spiral into the hole if you ignore them.
 

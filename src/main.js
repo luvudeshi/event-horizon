@@ -258,6 +258,7 @@ function room(d, text, h, spots, secs = 2, i = 0, from = 0) {
   const g = S.g, asp = g.players[i].aspect, cam = g.cam(i), W = Math.min(asp * .8, 1.3, d.width(text) * h / 2);
   const avoid = S.mode === 'duel' ? [{ rad: .95, at: t => g.posOf(1 - i, t) }] : g.things.filter(q => !q.flash).map(q => ({ rad: q.rad, at: t => g.at(q, t) }));
   if (g.boss?.hp > 0) avoid.push({ rad: 1.9, at: t => g.bossAt(t) });
+  if (g.dance) avoid.push({ rad: 1.5, at: t => g.second(t)?.p || [0, 0, 0] }, { rad: 2.2, at: () => [0, 0, 0] });
   return spots.map((y, n) => {
     let cost = y > 0 ? 3 + n * .1 : n * .5;
     for (const thing of avoid) for (let k = 0; k <= 5; k++) {
@@ -279,8 +280,8 @@ function say(text, o = {}, i = 0) {
     return;
   }
   const d = S.mode === 'duel' ? decks[i] : decks[0], low = d.low ?? d.base(S.g.players[0].aspect);
-  const aspect = S.g.players[0].aspect, dance = S.g.dance, tall = aspect < .7;
-  const spots = dance && tall ? [.42, .36] : [dance ? -.7 : low > 0 ? -.6 : low, tall ? .46 : .36];
+  const aspect = S.g.players[0].aspect, dance = S.g.fall !== null, tall = aspect < .7;
+  const spots = dance && tall ? [.42, .36] : [dance ? -.7 : low > 0 ? -.6 : low, dance ? .42 : tall ? .46 : .36];
   d.call(text, { ...o, low: o.low ?? room(d, text, .1, spots, o.life || 1.25, S.mode === 'duel' ? i : 0) });
 }
 
@@ -519,15 +520,14 @@ function film() {
     if (f < MERGE) shake(1);
     if (calm()) S.sparks.clear();
   }
-  if (f >= GO && !S.fall.go) {
+  if (f >= .8 && f < MERGE && !S.fall.go) {
     S.fall.go = true;
-    const sub = S.g.players[0].aspect < .7 ? 'Shoot between them.' : 'Shoot between them. Everything counts double.';
-    say('Two holes', { sub, life: 2.4, bold: true });
-    tell('Two holes', sub);
+    say('Two holes', { sub: 'Shoot between them.', life: 1.5, bold: true });
   }
   if (f >= MERGE && !S.fall.merge) {
     S.fall.merge = true;
-    for (const d of decks) d.clear();
+    for (const d of decks) d.hush();
+    lightRun([0, 0, 0], 1.6, 1.9);
     if (S.phase === 'play') snd.play({ type: 'collide', k: 'merge' });
     S.flash = Math.max(S.flash, .85);
     shake(1.6);
@@ -774,7 +774,7 @@ function fight(dt) {
   S.heat = to(S.heat, g.boss ? quasar ? .5 : .2 + .2 * g.heat : quasar ? .75 : .8 * g.heat, 2.5, dt);
   S.jet = to(S.jet, quasar && (!g.boss || B) ? 1 : 0, quasar ? 3 : 5, dt);
   if (S.jet < .004 && !quasar) S.jet = 0;
-  S.palette = to(S.palette, duel ? 1 : Math.min(2, Math.max(0, g.act)), .9, dt);
+  S.palette = g.fall >= MERGE ? 0 : to(S.palette, duel ? 1 : Math.min(2, Math.max(0, g.act)), .9, dt);
   S.cold = to(S.cold, !duel && g.act === 2 ? 1 : 0, 1.6, dt);
   const slain = g.boss?.hp <= 0, away = c || S.back || slain && !dancing || g.over || (S.intro && S.intro.k > .06);
   S.near = duel && c ? 0 : clamp(S.near + (away ? -dt / .14 : dt / .24), 0, 1);
@@ -979,7 +979,7 @@ function ready() {
     for (const [k, [a, b]] of Object.entries(PERKS)) {
       chores.push(small(a), small(b), words(() => hud.sign(k, 50, 50, Math.max(13, .036 * hud.u))));
     }
-    for (const s of ['Double score. Time is yours.', 'Shoot between them.', 'Everything counts double.', 'Minus 250. Shoot its shots down.', 'Minus 250. Shoot it while it hides.', 'Heavy shots break through', 'Curve in from behind, or hold and release a heavy shot', 'Charging', 'Shoot it', 'Shoot it down', 'in a row', 'degrees of bend', 'Double score', '+0123456789 for speed, +0123456789 between the holes']) chores.push(small(s));
+    for (const s of ['Double score. Time is yours.', 'Shoot between them.', 'Minus 250. Shoot its shots down.', 'Minus 250. Shoot it while it hides.', 'Heavy shots break through', 'Curve in from behind, or hold and release a heavy shot', 'Charging', 'Shoot it', 'Shoot it down', 'in a row', 'degrees of bend', 'Double score', '+0123456789 for speed, +0123456789 between the holes']) chores.push(small(s));
     for (const h of [.084, .0745, .07, .05, .056, .053, .046, .15]) chores.push(words(() => hud.say('0123456789,', 0, 0, h, { align: 'center', even: h === .084 || h === .0745 || h === .056 || h === .15, bevel: h > .054 || h === .05 })));
     for (const [text, scale] of [['0123456789,', 1], ['+', 1.06]]) chores.push(words(() => {
       const tallySize = Math.min(.13, .16 * hud.a), tallyOptions = { align: 'center', even: true, alpha: 1, extra: .06, color: '#fff0d2', glow: hud.u * .02, back: .8 };

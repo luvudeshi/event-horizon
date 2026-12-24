@@ -118,8 +118,8 @@ export function playGlass(G, S, v, i = 0) {
   const last = g.left < 5 && g.card <= 0 && !g.over;
   const beat = !last ? 0 : (less?.matches ? .5 : Math.exp(-e.beat * 3.2));
   const brim = s01(.8, 1, e.heat);
-  if (g.fall !== null || g.quasar > 0) {
-    const dance = g.fall !== null;
+  if (g.fall >= 1 || g.quasar > 0) {
+    const dance = g.fall >= 1;
     const boom = Math.exp(-e.blown * 3);
     G.window(-x, SILL, HALF, TALL, FIRE, {
       fill: dance ? 1 : g.quasar / QUASAR,
@@ -375,7 +375,7 @@ export function playWords(hud, S, v, i = 0) {
       const low = SILL - .105;
       const end = g.left < 5 && g.card <= 0;
       const urgent = g.phase === 'act' && g.left < 10 && g.card <= 0;
-      if (g.fall !== null) {
+      if (g.fall >= 1) {
         hud.stamp('night', hud.X(X('7', .07, -x)), hud.Y(SILL + TALL + .08), .155 * u, [-1, -.8, 1, .8], shade(.8));
         hud.say('Two holes', X('Two holes', .038, -x), low, .038, { align: 'center', color: GOLD });
         hud.say('Double score', X('Double score', .031, -x), low - .075, .031, { align: 'center' });
