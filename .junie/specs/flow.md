@@ -2,6 +2,8 @@
 
 Written by Claude Code. The numbers come from trials outside the game. Junie writes the code from this page.
 
+`final.md` corrects some numbers on this page; where they differ, it is right.
+
 This page CHANGES the modules described in their own pages. Everything not named here stays exactly as it is. mix, mix3, s01, soft, look, calm, tell come from cards.js. `f` is g.fall: seconds since the seraph died. Keep the short style of the files, and one plain comment line above each new function saying what it is for.
 
 ## 1. src/fall.js, new: the end of a won run, directed like a film

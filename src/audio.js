@@ -1198,8 +1198,10 @@ const FX = {
   },
 
   bosshit(e, t, pan) {
-    this.charge?.cut(.015);
-    this.charge = null;
+    if (!this.form || e.hp <= 0) {
+      this.charge?.cut(.015);
+      this.charge = null;
+    }
     this.duck(.35, .16, .3);
     this.boom(t, .3, pan);
     const up = clamp(8 - num(e.hp, 4), 0, 8);

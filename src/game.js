@@ -13,8 +13,8 @@ export const PERKS = { split: 'Three-way shot', blast: 'Every kill explodes', ec
 
 const CARD = 2.1, PICK = 6, RELOAD = .28, BODY = .95, FULL = 8, MOST = 12, SLOW = .22, FREEZE = .05, HOLD = .18, FOCUS_TIME = 1.8;
 const HEAVY_COST = .45, HEAVY_RAD = .4, FRONT = Math.cos(70 / 57.2958), REEL = 2.1, QUASAR = 7, BLAST = 2.6, CINE_GAP = 11, BOSS_HP = 8;
-const SEATS = [.17, .52, .10], BOSS_RAD = [1.9, 1.7], FORM_HP = 6, FORM_SAFE = 2.1, FORM_REEL = .5, FORM_LEFT = 16;
-const FEATHER = { charge: 2.4, gap: .22, life: 1.9, rad: .9, heavy: 1.4 }, FALL = 6.6, MERGE = 4.6, RINGS = [3.6, 4.6, 6.4];
+const SEATS = [.17, .52, .10], BOSS_RAD = [1.9, 1.7], FORM_HP = 5, FORM_SAFE = 2.1, FORM_REEL = .5, FORM_LEFT = 16;
+const FEATHER = { charge: 2.4, gap: .22, life: 1.9, rad: .9, heavy: 1.4, near: 3, pts: 120, back: .35 }, FALL = 6.6, MERGE = 4.6, RINGS = [3.6, 4.6, 6.4];
 const LIT = [[.4, .1], [.86, .03], [1.06, .035]];
 const KIND = {
   drifter: { rad: .68, pts: 100 }, volatile: { rad: .74, pts: 120 }, warden: { rad: .9, pts: 200 },
@@ -188,6 +188,7 @@ export class Game {
     this.act++;
     this.phase = 'act';
     this.setRules();
+    for (const p of this.players) this.unfocus(p);
     this.card = CARD;
     this.left = this.rules.len;
     this.wave = 0;
@@ -427,7 +428,7 @@ export class Game {
     if (this.mode === 'duel') return [{ kind: 'player', type: 'player', i: 1 - i, rad: BODY, at: u => this.posOf(1 - i, t0 + u) }];
     const targets = [];
     for (const o of this.things) if (this.hittable(o)) targets.push({ kind: o.type, type: o.type, thing: o, rad: o.rad, shield: o.shield, at: u => this.at(o, t0 + u) });
-    if (this.bossOpen() && this.boss.safe <= .5) targets.push({ kind: 'boss', type: 'boss', rad: this.bossRad(), shield: this.boss.shield, at: u => this.bossAt(t0 + u) });
+    if (this.bossOpen() && this.boss.safe <= .5) targets.push({ kind: 'boss', type: 'boss', rad: this.bossRad(), shield: this.boss.shield, from: this.boss.safe, at: u => this.bossAt(t0 + u) });
     for (const b of this.bolts) if (b.feather && !b.dead && b.fly.life - (this.t - b.fly.t0) > .1) {
       targets.push({ kind: 'feather', type: 'bolt', thing: b, rad: FEATHER.rad, at: u => this.featherAt(b, t0 + u) });
     }
@@ -455,10 +456,15 @@ export class Game {
     let best = null, cost = this.rules.assist * (heavy ? 1.3 : 1);
     const offer = (d, c) => { if (c < cost) { cost = c; best = d; } };
     for (const T of this.targets(i)) {
+      const late = c => c && (!(T.from > 0) || c.t > T.from);
       const c = contact(from, dir, bend, T.at, (T.rad + grow) * .92);
-      if (c && !this.isBlocked(T, c, heavy)) return dir;
+      if (late(c) && !this.isBlocked(T, c, heavy)) return dir;
       const s = refine(from, dir, bend, T.at, 5, T.rad * .5), a = angle(s.dir, dir);
       if (s.dist < T.rad && a < cost) {
+        if (T.from > 0) {
+          const meeting = contact(from, s.dir, bend, T.at, T.rad + grow);
+          if (!late(meeting)) continue;
+        }
         if (T.shield > 0 && !heavy) {
           const k = contact(from, s.dir, bend, T.at, T.rad);
           if (k && this.isBlocked(T, k, heavy)) offer(s.dir, cost * .999);
@@ -469,7 +475,7 @@ export class Game {
         const n = nrm(mul(from, -1)), e = nrm(add(dir, n, -dot(dir, n)));
         for (const k of [.35, -.35, .7, -.7, 1, -1]) {
           const d = nrm(add(dir, e, k * this.rules.assist)), q = contact(from, d, bend, T.at, T.rad * .95);
-          if (q && !this.isBlocked(T, q, heavy)) offer(d, Math.abs(k) * this.rules.assist * .99);
+          if (late(q) && !this.isBlocked(T, q, heavy)) offer(d, Math.abs(k) * this.rules.assist * .99);
         }
       }
     }
@@ -552,6 +558,7 @@ export class Game {
         const t = (n + 1) * STEP;
         if (!lock && !dead) for (const q of T) {
           if (len(sub(q.at(t), b.p)) < q.rad + (heavy ? HEAVY_RAD : 0)) {
+            if (q.kind === 'boss' && t <= q.from) { dead = true; break; }
             if (this.isBlocked(q, { t, v: b.v }, heavy)) dead = true;
             else if (!lock) { lock = true; hit = pts.length; }
           }
@@ -574,6 +581,7 @@ export class Game {
   pace(h) {
     // Track hold and focus in real time before scaling world ticks.
     const p = this.players[0], playing = !this.over && this.card <= 0 && this.fall === null;
+    const free = this.quasar > 0 && this.phase !== 'pick';
     if (p.down && playing && !p.focusing) {
       p.held += h;
       if (p.held > HOLD && p.focus > .1) {
@@ -589,14 +597,14 @@ export class Game {
     }
     if (p.focusing) {
       p.charge = Math.min(1, p.charge + h / .5);
-      const use = this.quasar > 0 ? 0 : h / FOCUS_TIME;
+      const use = free ? 0 : h / FOCUS_TIME;
       p.focus -= use;
-      p.spent += this.quasar > 0 ? 1 : use;
+      p.spent += free ? 1 : use;
       if (p.focus <= 0) {
         p.focus = 0;
         this.release(0);
       }
-    } else if (playing) p.focus = Math.min(1, p.focus + h * (this.quasar > 0 ? .5 : .04));
+    } else if (playing) p.focus = Math.min(1, p.focus + h * (free ? .5 : .04));
     this.stop = Math.max(0, this.stop - h);
     const want = this.stop > 0 ? FREEZE : p.focusing ? SLOW : 1;
     this.rate = clamp(this.rate + (want - this.rate) * (1 - Math.exp(-h * (this.stop > 0 ? 90 : p.focusing ? 16 : 12))), FREEZE, 1);
@@ -752,9 +760,24 @@ export class Game {
     return add(f.e, sub(f.e, f.c), 2 * (k - 1));
   }
 
+  // Chain nearby feathers and drain the seraph's charge.
+  douse(b, x) {
+    for (const q of this.bolts) if (q !== x && q.owner === 'boss' && q.feather && !q.dead && len(sub(q.p, x.p)) < FEATHER.near) {
+      const at = q.p.slice();
+      q.hit = true;
+      this.end(q);
+      this.award(b, 'bolt', FEATHER.pts, 'CHAIN', at, 2);
+    }
+    if (this.boss) this.boss.charge = Math.max(0, this.boss.charge - FEATHER.back);
+  }
+
   hitBoss(b, back) {
     const B = this.boss, at = this.bossAt();
-    if (B.safe > 0 || b.vol.boss) { b.vol.saved = true; return; }
+    if (B.safe > 0 || b.vol.boss) {
+      b.vol.saved = true;
+      if (B.safe > 0 && !b.vol.boss) this.emit('block', { at: add(at, nrm(sub(this.posOf(0), at)), .8), early: true });
+      return;
+    }
     b.vol.boss = true;
     B.hp = Math.max(0, B.hp - (b.heavy ? 2 : 1));
     B.flash = 1;
@@ -871,6 +894,7 @@ export class Game {
         b.hit = true;
         this.end(b);
         this.hurt(0);
+        if (b.feather && this.boss?.hp > 0) this.boss.hp = Math.min(this.boss.max, this.boss.hp + 1);
       }
       return;
     }
@@ -891,7 +915,8 @@ export class Game {
         b.hit = true;
         x.hit = true;
         this.end(x);
-        this.award(b, 'bolt', 60, '', x.p.slice());
+        this.award(b, 'bolt', x.feather ? FEATHER.pts : 60, '', x.p.slice());
+        if (x.feather) this.douse(b, x);
         if (!b.heavy) { this.end(b); return; }
       }
       for (const o of this.things) if (this.hittable(o)) {
@@ -905,7 +930,7 @@ export class Game {
         }
         if (o.type === 'bell') {
           if (b.bell === o.id) continue;
-          if (o.rung < .2) {
+          if (o.rung < .12) {
             b.vol.saved = true;
             this.end(b);
             return;
