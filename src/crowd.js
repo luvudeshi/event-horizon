@@ -409,7 +409,7 @@ function text(mode, D, cam, asp, wide, duel, top, best, k) {
   say(num(shown), -edge, .74, z, { align: 'left', alpha: k, extra: .1, nib: .22 });
   say(STATE, -edge, .74 - z * (wide ? .85 : 1.1), .048 * S, { align: 'left', alpha: k, color: GILT });
   if (falling(D)) {
-    const gone = D.fall >= MERGE, a = gone ? s01(MERGE + .5, MERGE + 1.1, D.fall) : s01(.8, 1.5, D.fall) * (1 - s01(MERGE - .5, MERGE - .1, D.fall));
+    const gone = D.fall >= MERGE, a = gone ? s01(MERGE + .5, MERGE + 1.1, D.fall) : s01(.8, 1.5, D.fall) * (1 - s01(3.4, 4.2, D.fall));
     dusk(0, -.77, 1.15 * S, .3 * S, .8 * a);
     say(gone ? 'Now they are one' : 'Two black holes', 0, -.72, .15 * S, { alpha: a, color: GILT, nib: .22, glow });
     say(gone ? 'Every window felt it' : 'Falling round each other, faster and faster', 0, -.86, .052 * S, { alpha: a });

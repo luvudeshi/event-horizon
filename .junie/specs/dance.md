@@ -126,3 +126,8 @@ In the fall it shows the figures and, in the dance, the bolts and the player's s
 3. play.js: the left window and its words stay those of the dance while `g.fall !== null`, so that 'Heat' does not flash up while the display fades.
 4. With reduced motion (`gentle`) there is no ring: in mergeDance every living thing just goes (`flash = -1`), without `gone`.
 5. In the dance calls stand lower, clear of the holes: in `say()` low is -.7 while g.dance (the other place offered stays .36).
+6. crowd.js: the big words 'Two black holes' lie over the way of the shot; they fade out from 3.4 to 4.2 s of the fall and leave the picture free.
+7. game.js `lasts`: the merge must be at least .05 s later than the meeting.
+8. shaders.js TWIN: the line `if (nh == 4) break;` at the end of the march goes: it stopped the light ray itself behind the fourth figure and left a hole in the picture. Only the search among the figures ends when four are written down.
+9. main.js: the dance is drawn at detail .8 (was .85), also in ready(), where the twin picture at .9 stays. (Packing the four slots into half floats and giving the places as ready-made uniforms was tried: 2 to 4 % faster, not worth it.)
+10. main.js, tall windows (aspect < .7): in the dance calls stand above the holes, spots [.42, .36], not at -.7, where they run into 'Two holes / Double score'; the opening call's second line is only 'Shoot between them.' there.

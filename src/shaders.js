@@ -1180,6 +1180,7 @@ void main() {
     lb = nb;
     if (any(ha) || any(hb)) {
       for (int k = 0; k < min(NO, 8); k++) {
+        if (nh == 4) break;
         bool crossed = false;
         if (k < 4) crossed = ha[k];
         else crossed = hb[k - 4];
@@ -1203,7 +1204,6 @@ void main() {
     }
     p = z;
     s += dt;
-    if (nh == 4) break;
   }
   vec4 rest = vec4(c, tr);
   c = vec3(0.0);

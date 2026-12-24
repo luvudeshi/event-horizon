@@ -95,6 +95,14 @@ test('a comet only locks when it survives until the shot arrives', () => {
   assert.equal(traceForLife(5.2), true);
 });
 
+test('a dance target must survive at least .05 seconds before the merge', () => {
+  const g = danceGame(28, HOUR.go + 2), o = {};
+  g.eaten = () => false;
+  const latest = HOUR.merge - g.fall - .05;
+  assert.equal(g.lasts(o, latest), true);
+  assert.equal(g.lasts(o, latest + .001), false);
+});
+
 test('a between-hole shot is labelled and paid once, and its trace reports the corridor', () => {
   const g = danceGame(19, HOUR.go + 3), p = g.players[0];
   let trace, aim;

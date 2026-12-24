@@ -545,7 +545,7 @@ export class Game {
   }
 
   lasts(o, u) {
-    if (this.fall === null || this.fall + u >= HOUR.merge || o.life !== undefined && this.t + u - o.born >= o.life) return false;
+    if (this.fall === null || this.fall + u > HOUR.merge - .05 || o.life !== undefined && this.t + u - o.born >= o.life) return false;
     for (let t = 0; t < u; t += .1) if (this.eaten(o, this.t + t)) return false;
     return !this.eaten(o, this.t + u);
   }
