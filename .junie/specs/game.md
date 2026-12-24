@@ -248,9 +248,9 @@ Five things are new in the solo game: the seat rises and sinks between the acts;
 |---|---|---|
 | SEATS | [.17, .52, .10] | height of the solo seat in acts 0, 1, 2 (radians) |
 | BOSS_RAD | [1.9, 1.7] | hit radius of the boss in form 0 and form 1 |
-| FORM_HP | 5 | hit points of the second form |
+| FORM_HP | 6 | hit points of the second form |
 | FORM_SAFE | 2.1 | seconds in which the new form cannot be hurt |
-| FORM_REEL | .75 | seconds it cannot be hurt after a normal hit; twice that after a heavy one |
+| FORM_REEL | .5 | seconds it cannot be hurt after a normal hit (so short that it always stays a target); twice that after a heavy one |
 | FORM_LEFT | 16 | the act clock is raised to at least this when the second form starts |
 | FEATHER | { charge: 2.4, gap: .22, life: 1.9, rad: .9, heavy: 1.4 } | feather volleys, section 16 |
 | FALL | 6.6 | seconds from the death of the boss to the end |

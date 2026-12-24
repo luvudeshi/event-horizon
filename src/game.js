@@ -13,7 +13,7 @@ export const PERKS = { split: 'Three-way shot', blast: 'Every kill explodes', ec
 
 const CARD = 2.1, PICK = 6, RELOAD = .28, BODY = .95, FULL = 8, MOST = 12, SLOW = .22, FREEZE = .05, HOLD = .18, FOCUS_TIME = 1.8;
 const HEAVY_COST = .45, HEAVY_RAD = .4, FRONT = Math.cos(70 / 57.2958), REEL = 2.1, QUASAR = 7, BLAST = 2.6, CINE_GAP = 11, BOSS_HP = 8;
-const SEATS = [.17, .52, .10], BOSS_RAD = [1.9, 1.7], FORM_HP = 5, FORM_SAFE = 2.1, FORM_REEL = .75, FORM_LEFT = 16;
+const SEATS = [.17, .52, .10], BOSS_RAD = [1.9, 1.7], FORM_HP = 6, FORM_SAFE = 2.1, FORM_REEL = .5, FORM_LEFT = 16;
 const FEATHER = { charge: 2.4, gap: .22, life: 1.9, rad: .9, heavy: 1.4 }, FALL = 6.6, MERGE = 4.6, RINGS = [3.6, 4.6, 6.4];
 const LIT = [[.4, .1], [.86, .03], [1.06, .035]];
 const KIND = {
