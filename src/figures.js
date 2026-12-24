@@ -982,8 +982,12 @@ void thing(int k, vec3 m, vec3 d, float px, float ghost, inout vec3 c, inout flo
             g = mix(vec3(1., .2, .015), vec3(1., .05, .02), hs);
             g2 = vec3(1., .6, .16);
           } else {
-            g = row > .5 ? mix(vec3(.75, 0., .02), vec3(1., .05, .02), hs) : mix(vec3(.5, 0., .03), vec3(.16, 0., .14), hs);
-            g2 = row > .5 ? vec3(1., .28, .04) : mix(vec3(.05, .07, .9), vec3(.05, .10, 1.1), 1. - min(gO, 1.));
+            g = row > .5 ? mix(vec3(.75, 0., .02), vec3(1., .05, .02), hs)
+              : gO < 3. ? mix(vec3(.62, 0., .02), vec3(.34, 0., .03), hs)
+                : mix(vec3(.5, 0., .03), vec3(.16, 0., .14), hs);
+            g2 = row > .5 ? vec3(1., .28, .04)
+              : gO < 3. ? vec3(1., .42, .06)
+                : mix(vec3(.05, .07, .9), vec3(.05, .10, 1.1), 1. - min(gO, 1.));
           }
           g = mix(g, g2, smoothstep(ty == 2 ? .35 : .5, 1., v));
           float ao = row > .5 ? mix(.45, 1.1, smoothstep(0., .5, v)) : mix(.12, 1.15, smoothstep(.12, .72, v));

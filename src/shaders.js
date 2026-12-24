@@ -505,7 +505,7 @@ const SETUP = `
 #undef S
 #define NMAX 12
 uniform vec2 R, Off, Far;
-uniform float T, Foc, Heat, Jet, Hush, Wave, Pal, Eyes, Quiet, Near, Lit, Vault, Drain, Shaft, Big;
+uniform float T, Foc, Heat, Jet, Hush, Wave, Pal, Eyes, Quiet, Near, Lit, Vault, Drain, Shaft, Big, Cold, RunK;
 uniform vec3 E, F, U, S;
 uniform int NO;
 uniform vec4 OP[NMAX], OC[NMAX], OA[NMAX];
@@ -513,7 +513,7 @@ uniform vec3 OQ[NMAX];
 uniform vec4 PL;
 uniform sampler2D Gas, Panes, Burn;
 uniform samplerCube Sky;
-uniform vec4 Waves, Spark;
+uniform vec4 Waves, Spark, Fire, Run;
 const float IN = 2.3;
 const float OUT = 8.8;
 const float TAU = 6.2831853;
@@ -814,6 +814,8 @@ vec4 disc(vec3 x, vec3 d, vec2 f) {
   c *= mix(0.1, 1.0, rag * rag);
   float al = mix(0.93, mix(0.6 + 0.3 * sat(back), 0.92, hq), pane)
     * in1 * mix(0.2, 1.0, rag) * smoothstep(OUT, OUT - 0.08, a);
+  float ice = Cold * (1.0 - smoothstep(-0.25, 0.25, Fire.w - acos(clamp(dot(x / a, Fire.xyz), -1.0, 1.0))));
+  if (ice > 0.0) c = mix(c, vec3(dot(c, vec3(0.42, 0.42, 0.3))) * vec3(0.82, 0.93, 1.16), 0.94 * ice * (1.0 - eye));
 #undef PX
 #undef FILL
   return vec4(drain(c * smoothstep(OUT, OUT - 0.05, a)), al);
@@ -857,17 +859,30 @@ vec3 choir(vec3 d, vec3 dx, vec3 dy, float fp, vec4 n, out float dark) {
     row = y > 0.22 && length(vec2(abs(abs(x) - 0.101) + 0.08, y - 0.22)) > 0.176
       ? 2.0 : x < 0.0 ? 0.0 : 1.0;
   } else row = la < 0.865 ? 9.0 : 10.0;
-  float on = 2.0 * texelFetch(Burn, ivec2(int(mod(id, 16.0)), int(row)), 0).r;
+  vec2 texel = texelFetch(Burn, ivec2(int(mod(id, 16.0)), int(row)), 0).rg;
+  float on = 2.0 * texel.r;
+  float ice = Cold * (1.0 - texel.g);
+  on *= 1.0 - 0.45 * ice;
+  tintA = mix(tintA, vec3(0.075, 0.135, 0.25), ice);
+  tintB = mix(tintB, vec3(0.02, 0.028, 0.045), ice);
+  tintC = mix(tintC, vec3(0.40, 0.42, 0.44), ice);
+  tintW = mix(tintW, vec3(0.62, 0.70, 0.82), ice);
   if (mod(id, 3.0) > 1.5) g.rgb = g.grb;
   float day = 0.72 + 0.7 * n.g + 0.5 * n.r + 0.12 * smoothstep(-0.9, 0.6, y);
   float amp = mix(0.74, 0.46, Quiet);
   vec3 col = tint(g.rgb) * (0.030 + on * amp * day);
   vec3 spill = vec3(0.0);
   if (on > 0.02) spill = tint(textureLod(Panes, uv, 6.0).rgb) * on;
-  col += g.a * (vec3(1.0, 0.74, 0.5) * (0.020 + 0.02 * n.r)
+  col += g.a * (mix(vec3(1.0, 0.74, 0.5), vec3(0.5, 0.68, 1.0), ice) * (0.020 + 0.02 * n.r)
     + spill * 0.55 * amp + vec3(1.0, 0.6, 0.3) * 0.015 * Shaft);
   col += spill * 0.05 * amp;
   dark = 1.0 - 0.9 * clamp(1.5 * on, 0.0, 1.0) - 0.55 * g.a;
+  if (RunK > 0.0) {
+    float b = acos(clamp(dot(d, Run.xyz), -1.0, 1.0)) - Run.w;
+    float head = exp(-b * b * 60.0);
+    float tail = b < 0.0 ? exp(3.0 * b) : 0.0;
+    col += RunK * (g.a * vec3(1.0, 0.62, 0.22) * (0.9 * head + 0.22 * tail) * (0.5 + n.g) + col * 1.6 * head);
+  }
   if (Shaft > 0.0) {
     float h = 0.45 - y;
     float t2 = t - 0.26 * h;

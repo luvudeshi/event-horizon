@@ -214,7 +214,7 @@ export class Renderer {
     if (aniso) gl.texParameterf(gl.TEXTURE_2D, aniso.TEXTURE_MAX_ANISOTROPY_EXT, 4);
     this.burnt = gl.createTexture();
     gl.bindTexture(gl.TEXTURE_2D, this.burnt);
-    gl.texStorage2D(gl.TEXTURE_2D, 1, gl.R8, BAYS, ROWS);
+    gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RG8, BAYS, ROWS);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
@@ -231,6 +231,9 @@ export class Renderer {
       this.levels = new Float32Array(BAYS * ROWS);
       this.flare = new Float32Array(BAYS * ROWS);
       this.bytes = new Uint8Array(BAYS * ROWS);
+      this.warm = new Float32Array(BAYS * ROWS).fill(1);
+      this.pair = new Uint8Array(BAYS * ROWS * 2);
+      this.caught = new Uint8Array(BAYS * ROWS);
       this.on = new Set();
       this.burnT = T;
     }
@@ -272,11 +275,24 @@ export class Renderer {
         + blaze * (.45 + .2 * Math.sin(7 * T + 3 * w.ph));
       this.bytes[w.at] = Math.min(255,
         127.5 * (.85 * this.levels[w.at] * breathe + .9 * this.flare[w.at]));
+      const fire = world.fire, cold = clamp(world.cold ?? 0, 0, 1);
+      const aim = cold <= 0 ? 1 : fire
+        ? Math.acos(clamp(w.d[0] * fire.d[0] + w.d[1] * fire.d[1] + w.d[2] * fire.d[2], -1, 1)) < fire.r ? 1 : 0
+        : 0;
+      if (!aim) this.caught[w.at] = 0;
+      if (this.warm[w.at] < .5 && aim && fire && dt > 0 && this.on.has(w) && !this.caught[w.at]) {
+        this.caught[w.at] = 1;
+        if (!world.still) this.flare[w.at] = 1.2;
+      }
+      const rate = world.still ? 1.5 : 6;
+      this.warm[w.at] += (aim - this.warm[w.at]) * (fresh ? 1 : 1 - Math.exp(-rate * dt));
+      this.pair[2 * w.at] = this.bytes[w.at];
+      this.pair[2 * w.at + 1] = Math.round(255 * this.warm[w.at]);
     }
     gl.activeTexture(gl.TEXTURE3);
     gl.bindTexture(gl.TEXTURE_2D, this.burnt);
     gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
-    gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, BAYS, ROWS, gl.RED, gl.UNSIGNED_BYTE, this.bytes);
+    gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, BAYS, ROWS, gl.RG, gl.UNSIGNED_BYTE, this.pair);
     gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4);
     gl.activeTexture(gl.TEXTURE0);
   }
@@ -437,6 +453,8 @@ export class Renderer {
       const e = { ...fx, ...v.fx };
       f1(q, {
         T,
+        Cold: clamp(world.cold ?? 0, 0, 1),
+        RunK: world.run?.k || 0,
         Drain: clamp(e.focus || 0, 0, 1),
         Foc: v.cam.focal,
         Heat: heat,
@@ -452,6 +470,11 @@ export class Renderer {
         Big: world.big ?? 1,
         Shaft: clamp(world.blaze || 0, 0, 1)
       });
+      const fire = world.fire, run = world.run;
+      if (fire) gl.uniform4f(q.u('Fire'), fire.p[0], fire.p[1], fire.p[2], fire.r);
+      else gl.uniform4f(q.u('Fire'), 0, 1, 0, -9);
+      if (run) gl.uniform4f(q.u('Run'), run.d[0], run.d[1], run.d[2], run.r);
+      else gl.uniform4f(q.u('Run'), 0, 1, 0, -9);
       const waves = world.waves || [], w0 = waves[0] || {}, w1 = waves[1] || {};
       gl.uniform4f(q.u('Waves'), w0.r || 0, w0.k || 0, w1.r || 0, w1.k || 0);
       const spark = world.spark;
@@ -527,8 +550,11 @@ export class Renderer {
     const g = GRADE[Math.floor(pal)];
     const g2 = GRADE[Math.ceil(pal)];
     const m = pal % 1;
-    gl.uniform3f(q.u('Tint'), g[0] + (g2[0] - g[0]) * m,
-      g[1] + (g2[1] - g[1]) * m, g[2] + (g2[2] - g[2]) * m);
+    const cold = clamp(world.cold ?? 0, 0, 1);
+    const ice = cold * (1 - clamp(world.fire ? world.fire.r / 2.6 : 0, 0, 1));
+    const tint = [0, 1, 2].map(i => (g[i] + (g2[i] - g[i]) * m) * (1 - ice)
+      + [-.018, .004, .034][i] * ice);
+    gl.uniform3f(q.u('Tint'), tint[0], tint[1], tint[2]);
     gl.uniform2f(q.u('P'), 1 / this.cv.width, 1 / this.cv.height);
     gl.uniform2f(q.u('Px'), 1 / main.w, 1 / main.h);
     for (const v of views) {

@@ -15,6 +15,7 @@ const CARD = 2.1, PICK = 6, RELOAD = .28, BODY = .95, FULL = 8, MOST = 12, SLOW 
 const HEAVY_COST = .45, HEAVY_RAD = .4, FRONT = Math.cos(70 / 57.2958), REEL = 2.1, QUASAR = 7, BLAST = 2.6, CINE_GAP = 11, BOSS_HP = 8;
 const SEATS = [.17, .52, .10], BOSS_RAD = [1.9, 1.7], FORM_HP = 5, FORM_SAFE = 2.1, FORM_REEL = .5, FORM_LEFT = 16;
 const FEATHER = { charge: 2.4, gap: .22, life: 1.9, rad: .9, heavy: 1.4, near: 3, pts: 120, back: .35 }, FALL = 6.6, MERGE = 4.6, RINGS = [3.6, 4.6, 6.4];
+const DIVE = { first: 7, again: 12, fold: 1.1, wait: 3.8, lunge: 1.25, r: 4.6, pts: 1500, ease: 2 };
 const LIT = [[.4, .1], [.86, .03], [1.06, .035]];
 const KIND = {
   drifter: { rad: .68, pts: 100 }, volatile: { rad: .74, pts: 120 }, warden: { rad: .9, pts: 200 },
@@ -75,6 +76,8 @@ export class Game {
     this.shown = 0;
     this.lit = 0;
     this.fall = null;
+    this.first = null;
+    this.hold = 0;
     const player = (ang, lift) => ({
       ang, lift, mx: 0, my: 0, aspect: 1.7, cool: 0, score: 0, combo: 0, mult: 1, best: 0,
       hp: mode === 'duel' ? 5 : 3, shots: 0, hits: 0, bent: 0, hurt: 0,
@@ -129,6 +132,10 @@ export class Game {
 
   at(o, t = this.t) {
     const age = t - o.born;
+    if (o.type === 'drifter' && o.first) {
+      const { n, s, u } = this.seat(t);
+      return add(add(mul(n, -6), s, .32 * Math.sin(age * .8)), u, .22 * Math.sin(age * 1.1));
+    }
     if (o.type === 'bell') {
       const { n, s, u } = this.seat(t);
       return add(add(mul(s, o.side * 4.7 + .45 * Math.sin(age * .9)), u, 1.9 + 4 * (1 - smooth(age / .8))), n, -.5);
@@ -162,7 +169,9 @@ export class Game {
     if (m.kind === 0) q = [m.c + .28 * Math.sin(t * .8 + m.ph), 9, 1.5 * Math.sin(t * .8 + m.ph)];
     else if (m.kind === 1) q = [m.c + .14 * Math.sin(t * .5 + m.ph), 3.9, .8 * Math.sin(t * .6 + m.ph)];
     else if (m.kind === 2) q = [m.c + .36 * Math.sin(k * .9), 5 + .4 * Math.sin(k * .6), 1.1 + .75 * Math.sin(k * 1.3 + 1)];
-    else q = [m.s[0] + m.dir * .85 * k, 4.8, 1.3 * Math.sin(k * 1.4)];
+    else if (m.kind === 3) q = [m.s[0] + m.dir * .85 * k, 4.8, 1.3 * Math.sin(k * 1.4)];
+    else if (m.kind === 4) q = [.07 * Math.sin(k * 1.3), DIVE.r, -DIVE.r * Math.tan(this.liftAt(0, t)) + .22 * Math.sin(k * 1.7)];
+    else q = [m.dir * (Math.PI - .4), 7.6, 1.1];
     if (k >= m.dur) return q;
     const w = smooth(k / m.dur), glide = m.dur * (1 - Math.exp(-Math.max(0, k) / m.dur));
     return q.map((x, i) => (m.s[i] + m.v[i] * glide) * (1 - w) + x * w);
@@ -175,11 +184,13 @@ export class Game {
     return [Math.cos(a) * r, y, Math.sin(a) * r];
   }
 
-  bossMove(kind, dur) {
+  bossMove(kind, dur, dir) {
     const s = this.bossParams(this.t), e = this.bossParams(this.t + .01), side = s[0] > 0 ? -1 : 1;
+    const fixed = dir !== undefined;
     this.boss.move = {
-      kind, dur, t0: this.t, s, v: s.map((x, i) => (e[i] - x) / .01), ph: this.rand() * 6,
-      dir: this.rand() < .5 ? -1 : 1, c: kind === 2 ? (s[0] > 0 ? Math.PI : -Math.PI) : side * (kind !== 0 ? .95 : .8 + this.rand() * .3)
+      kind, dur, t0: this.t, s, v: s.map((x, i) => (e[i] - x) / .01), ph: fixed ? 0 : this.rand() * 6,
+      dir: fixed ? dir : this.rand() < .5 ? -1 : 1,
+      c: fixed ? 0 : kind === 2 ? (s[0] > 0 ? Math.PI : -Math.PI) : side * (kind !== 0 ? .95 : .8 + this.rand() * .3)
     };
   }
 
@@ -194,6 +205,8 @@ export class Game {
     this.wave = 0;
     this.gap = 0;
     this.shown = 0;
+    this.first = null;
+    this.hold = 0;
     if (this.mode !== 'duel') this.rise = { from: this.liftAt(0, this.t), to: SEATS[clamp(this.act, 0, 2)], t0: this.t, dur: CARD };
     this.clear();
     if (this.mode !== 'duel') {
@@ -202,10 +215,18 @@ export class Game {
         this.boss = {
           hp: BOSS_HP, max: BOSS_HP, phase: 0, form: 0, charge: 0, flash: 0, shield: 0, open: 0, guard: 0,
           safe: 0, volley: 0, next: 0, cracks: 0, spin: this.rand() * 6,
-          move: { kind: 0, dur: 2.6, t0: this.t, s: [c * 2, 19, 5], v: [0, 0, 0], ph: this.rand() * 6, dir: 1, c }
+          move: { kind: 0, dur: 2.6, t0: this.t, s: [c * 2, 19, 5], v: [0, 0, 0], ph: this.rand() * 6, dir: 1, c },
+          dive: null, dives: 0, calm: 0
         };
       }
-      this.spawnWave();
+      if (this.act === 0) {
+        const ids = this.ids;
+        this.drifters(3);
+        this.things.length = 0;
+        this.ids = ids;
+        this.first = this.put('drifter', { first: true, rad: 1.15 });
+        this.hold = 3.5;
+      } else this.spawnWave();
     }
     this.emit('act', { act: this.act, name: this.rules.name, sub: this.rules.sub });
   }
@@ -415,6 +436,8 @@ export class Game {
   }
 
   spawnTick(dt) {
+    if (this.boss?.dive) return;
+    if (this.first && this.first.flash === 0 && this.hold > 0) { this.hold -= dt; return; }
     const n = this.small().length, u = 1 - this.left / this.rules.len;
     this.gap += dt;
     const wait = this.act === 2 ? this.boss && this.boss.form === 1 ? n < 1 ? 1.6 : n < 2 ? 5 : 99 : n < 1 ? 1.1 : n < 2 ? 3 : n < 5 ? 7 : 99 : n < 1 ? .3 : n < 3 ? 1.1 - .5 * u : n < 6 ? 6 - 2.2 * u : 99;
@@ -428,7 +451,17 @@ export class Game {
     if (this.mode === 'duel') return [{ kind: 'player', type: 'player', i: 1 - i, rad: BODY, at: u => this.posOf(1 - i, t0 + u) }];
     const targets = [];
     for (const o of this.things) if (this.hittable(o)) targets.push({ kind: o.type, type: o.type, thing: o, rad: o.rad, shield: o.shield, at: u => this.at(o, t0 + u) });
-    if (this.bossOpen() && this.boss.safe <= .5) targets.push({ kind: 'boss', type: 'boss', rad: this.bossRad(), shield: this.boss.shield, from: this.boss.safe, at: u => this.bossAt(t0 + u) });
+    if (this.bossOpen() && this.boss.safe <= .5) {
+      const dive = this.boss.dive;
+      const target = { kind: 'boss', type: 'boss', rad: this.bossRad(), shield: this.boss.shield, from: this.boss.safe, at: u => {
+        const at = this.bossAt(t0 + u);
+        const hidden = dive && this.boss.form === 0 && dive.t + u > DIVE.fold * .7 && dive.t + u < DIVE.fold + DIVE.wait;
+        // Aim inside the eye's hit volume, just off the straight-through-hole line.
+        return hidden ? add(at, nrm(cross(at, [0, 1, 0])), 1.6) : at;
+      } };
+      if (this.bossHides()) target.ease = DIVE.ease;
+      targets.push(target);
+    }
     for (const b of this.bolts) if (b.feather && !b.dead && b.fly.life - (this.t - b.fly.t0) > .1) {
       targets.push({ kind: 'feather', type: 'bolt', thing: b, rad: FEATHER.rad, at: u => this.featherAt(b, t0 + u) });
     }
@@ -438,6 +471,11 @@ export class Game {
   bossRad() { return this.boss ? BOSS_RAD[this.boss.form] : 0; }
 
   bossOpen() { return !!this.boss && this.boss.hp > 0 && this.card <= 0 && this.fall === null; }
+
+  bossHides() {
+    const d = this.boss?.dive;
+    return !!d && this.boss.form === 0 && d.t > DIVE.fold * .7 && d.t < DIVE.fold + DIVE.wait;
+  }
 
   hittable(o) { return o.flash === 0 && (o.type !== 'perk' || this.t > o.born + .4); }
 
@@ -459,7 +497,7 @@ export class Game {
       const late = c => c && (!(T.from > 0) || c.t > T.from);
       const c = contact(from, dir, bend, T.at, (T.rad + grow) * .92);
       if (late(c) && !this.isBlocked(T, c, heavy)) return dir;
-      const s = refine(from, dir, bend, T.at, 5, T.rad * .5), a = angle(s.dir, dir);
+      const s = refine(from, dir, bend, T.at, 5, T.rad * .5), a = angle(s.dir, dir) / (T.ease || 1);
       if (s.dist < T.rad && a < cost) {
         if (T.from > 0) {
           const meeting = contact(from, s.dir, bend, T.at, T.rad + grow);
@@ -484,6 +522,10 @@ export class Game {
 
   press(i) {
     if (this.fall !== null) return false;
+    if (this.mode === 'solo' && this.act === 0 && this.card > 0 && this.card < CARD - .5) {
+      this.card = 0;
+      this.emit('go', { early: true });
+    }
     const ok = this.fire(i), p = this.players[i];
     if (!p.down) {
       p.down = true;
@@ -547,7 +589,7 @@ export class Game {
     const c = this.cam(i), p = this.players[i], b = { p: c.E.slice(), v: mul(aimDir(c, p.mx, p.my), SPEED) };
     const T = this.targets(i), heavy = p.focusing, pts = [];
     let lock = false, dead = false, hit = 0;
-    const N = Math.round(this.rules.trace * 420);
+    const N = Math.round(this.rules.trace * 420 * (this.bossHides() ? 1.35 : 1));
     // Trace shows raw aim; only the fired volley gets assist.
     for (let n = 0; n < N; n++) {
       const r = stepBolt(b, this.rules.bend);
@@ -698,6 +740,25 @@ export class Game {
     const B = this.boss, was = B.charge;
     B.flash = clamp(B.safe / (B.form === 1 ? FORM_REEL : REEL), 0, 1);
     B.safe = Math.max(0, B.safe - dt);
+    if (B.form === 0 && B.dive) {
+      B.calm = 0;
+      this.diveTick(dt);
+      return;
+    }
+    if (B.form === 0) {
+      B.calm += dt;
+      if (B.dives < 2 && B.volley === 0 && B.safe === 0 && B.charge < .45 && this.left > 9 && B.calm >= (B.dives ? DIVE.again : DIVE.first)) {
+        B.dives++;
+        const dir = Math.sign(this.bossParams(this.t)[0]) || 1;
+        B.dive = { t: 0, dir, struck: false };
+        B.calm = 0;
+        B.charge = 0;
+        B.guard = 0;
+        this.bossMove(4, DIVE.fold, dir);
+        this.emit('dive', { at: this.bossAt(), n: B.dives });
+        return;
+      }
+    }
     if (B.form === 1) B.shield = 0;
     else if (B.phase === 1) {
       if (B.open > 0) B.open -= dt;
@@ -728,6 +789,32 @@ export class Game {
       } else B.volley = B.phase === 2 ? 3 : 1;
       B.next = 0;
     }
+  }
+
+  diveTick(dt) {
+    const B = this.boss, d = B.dive, before = d.t;
+    d.t += dt;
+    B.shield = clamp(B.shield - 5 * dt, 0, 1);
+    const hit = DIVE.fold + DIVE.wait;
+    if (d.t < hit) B.charge = clamp((d.t - DIVE.fold) / DIVE.wait, 0, 1);
+    else if (before < hit) {
+      B.charge = 1;
+      this.bossMove(5, DIVE.lunge, d.dir);
+      this.emit('bosscharge');
+      this.emit('lunge', { at: this.bossAt() });
+    }
+    if (d.t >= hit + DIVE.lunge) {
+      if (!d.struck) { d.struck = true; this.hurt(0); }
+      this.surface();
+    }
+  }
+
+  surface() {
+    const B = this.boss;
+    B.dive = null;
+    B.charge = 0;
+    B.calm = 0;
+    this.bossMove(B.phase, 1.7);
   }
 
   bossFire() {
@@ -772,17 +859,23 @@ export class Game {
   }
 
   hitBoss(b, back) {
-    const B = this.boss, at = this.bossAt();
+    const B = this.boss, at = this.bossAt(), diving = !!B.dive, caught = this.bossHides();
     if (B.safe > 0 || b.vol.boss) {
       b.vol.saved = true;
       if (B.safe > 0 && !b.vol.boss) this.emit('block', { at: add(at, nrm(sub(this.posOf(0), at)), .8), early: true });
       return;
     }
     b.vol.boss = true;
-    B.hp = Math.max(0, B.hp - (b.heavy ? 2 : 1));
+    B.hp = Math.max(0, B.hp - (caught || b.heavy ? 2 : 1));
     B.flash = 1;
-    this.glow();
-    if (B.form === 1) {
+    this.glow(caught ? 3 : 1);
+    if (caught) {
+      B.dive.struck = true;
+      B.dive = null;
+      B.calm = 0;
+      B.charge = 0;
+      B.volley = 0;
+    } else if (B.form === 1) {
       B.safe = FORM_REEL * (b.heavy ? 2 : 1);
       B.guard = 0;
     } else {
@@ -795,7 +888,7 @@ export class Game {
         B.open = 2.6;
       }
     }
-    this.award(b, 'boss', 500, back ? 'BACKSTAB' : '', at);
+    this.award(b, 'boss', caught ? DIVE.pts : 500, caught ? 'ROUND' : back ? 'BACKSTAB' : '', at);
     this.emit('bosshit', { hp: B.hp, at });
     if (B.hp <= 0) {
       const bonus = Math.round(this.left) * 60;
@@ -827,6 +920,7 @@ export class Game {
       B.open = 0;
       this.gap = 99;
       this.wave = 0;
+      if (phase === 2 && diving) B.dive = null;
       if (phase === 2) {
         B.form = 1;
         B.hp = B.max = FORM_HP;
@@ -834,16 +928,26 @@ export class Game {
         B.guard = 0;
         B.thrown = 0;
         this.left = Math.max(this.left, FORM_LEFT);
-        this.bossMove(2, 1.9);
+        if (!diving) this.bossMove(2, 1.9);
         this.clear();
         this.gap = 0;
         this.emit('bossphase', { phase });
         this.emit('bossform', { at });
       } else {
-        this.bossMove(phase, 1.7);
+        if (!diving) this.bossMove(phase, 1.7);
         this.emit('bossphase', { phase });
       }
-    } else if (phase < 2) this.bossMove(phase, 1.2);
+    } else if (phase < 2 && !diving) this.bossMove(phase, 1.2);
+    if (caught) {
+      const p = this.players[b.owner];
+      p.focus = 1;
+      B.safe = .6;
+      B.guard = 0;
+      B.open = 3.6;
+      B.shield = 0;
+      if (B.hp > 0 && (B.form === 0 || phase === 2)) this.cine(b, at, 'boss', 'ROUND', true);
+      this.bossMove(phase, 1.7);
+    } else if (diving) this.surface();
     this.hitStop(b.heavy ? .11 : .07, true);
   }
 
@@ -1069,6 +1173,12 @@ export class Game {
       this.cine(b, at, o.type, chain === 4 ? 'CHAIN' : label || this.bendLabel(b));
     }
     if (!indirect) this.hitStop(b.heavy || label !== '' ? .08 : .05);
+    if (o.first) {
+      this.first = null;
+      this.gap = 9;
+      this.glow(5);
+      this.emit('first', { at });
+    }
   }
 
   explode(b, at, r) {
@@ -1179,26 +1289,26 @@ export class Bot {
 
   choose(g) {
     const i = this.i, p = g.players[i], from = g.posOf(i);
-    const solo = g.mode === 'solo', can = solo && p.focus > .4;
+    const solo = g.mode === 'solo', can = solo && p.focus > .4, hiding = g.bossHides();
     this.sent = this.sent.filter(x => g.t - x.t < 1);
     const T = g.targets(i).filter(q => !q.thing || !this.sent.some(x => x.id === q.thing.id));
     const near = q => T.filter(o => o !== q && !['boss', 'bead', 'bell', 'feather'].includes(o.kind) && len(sub(o.at(0), q.at(0))) < 2.6).length;
     let top = 0, best;
     for (const q of T) {
       let w = q.kind === 'feather' ? 2.6 : q.kind === 'bell' ? 1.7 : q.kind === 'bead' ? 1.1 + .3 * (6 - g.rings.find(r => r.id === q.thing.ring).left) : q.kind === 'volatile' ? 1.1 + .7 * near(q) : q.kind === 'comet' ? 2 : q.kind === 'diver' ? 1.8 : q.kind === 'warden' ? can ? 1.7 : .5 + .5 * this.skill : 1;
-      if (q.kind === 'boss') w = g.boss.form === 1 ? 4 : g.boss.shield > .5 ? can ? 4 : .3 + .5 * this.skill : g.boss.charge > .35 ? 4 : 1.6;
+      if (q.kind === 'boss') w = hiding ? g.boss.dive.t < DIVE.fold * .7 + (1 - this.skill) * 1.2 ? .2 : 5 : g.boss.form === 1 ? 4 : g.boss.shield > .5 ? can ? 4 : .3 + .5 * this.skill : g.boss.charge > .35 ? 4 : 1.6;
       w *= .4 + this.rand();
       if (w > top) { top = w; best = q; }
     }
     if (!best) return null;
-    const heavy = can && best.kind !== 'feather' && (best.shield > .5 || this.rand() < (p.focus > .8 ? .4 : .08) || g.quasar > 0 && this.rand() < .4);
+    const heavy = !(hiding && best.kind === 'boss') && can && best.kind !== 'feather' && (best.shield > .5 || this.rand() < (p.focus > .8 ? .4 : .08) || g.quasar > 0 && this.rand() < .4);
     const time = .75 - .42 * this.skill, lead = time, at = u => best.at(u + lead), start = g.posOf(i, g.t + lead);
     const behind = best.shield > .5 && !heavy && (best.kind !== 'boss' || this.rand() < .4);
     let s;
     if (behind) {
       s = solveBehind(start, g.rules.bend, at, best.rad, u => g.posOf(i, g.t + lead + u), .342, .01);
       if (!s) return null;
-    } else s = solve(start, g.rules.bend, at, this.rand() * 6);
+    } else s = hiding && best.kind === 'boss' ? solveRound(start, g.rules.bend, at, this.rand() * 6) : solve(start, g.rules.bend, at, this.rand() * 6);
     if (s.dist > 1.2) return null;
     const err = (1 - this.skill) * .17 * (heavy ? .75 : 1);
     const P = {

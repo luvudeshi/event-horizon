@@ -1,6 +1,43 @@
-import test from 'node:test'; import assert from 'node:assert/strict'; import { Game } from '../src/game.js'; import { stage, advance, aimAt, orbit, types } from './helpers.js';
-import { len, sub } from '../src/physics.js';
+import test from 'node:test'; import assert from 'node:assert/strict'; import { Game, rng } from '../src/game.js'; import { stage, advance, aimAt, orbit, types } from './helpers.js';
+import { len, project, sub } from '../src/physics.js';
 const heavyShot = (g, hold = .4) => { g.press(0); const a = advance(g, hold), n = g.targets(0).length; return { a, n }; };
+
+test('the first rose is hit from an unmoved aim throughout the opening', () => {
+  for (let seed = 1; seed <= 30; seed++) {
+    const g = new Game({ seed }), first = g.things.find(o => o.first), fireAt = .6 + (seed - 1) * 4.3 / 29;
+    assert.ok(first, `seed ${seed} has an opening rose`);
+    assert.equal(g.things.length, 1);
+    assert.equal(g.wave, 0);
+    assert.equal(first.rad, 1.15);
+    while (g.t < fireAt) g.step(1 / 60);
+    const center = project(g.cam(0), g.at(first));
+    assert.ok(center && Math.hypot(center[0], center[1]) < .25, 'the rose stays near the center of the image');
+    g.drain();
+    assert.ok(g.press(0), `seed ${seed} fires at ${fireAt.toFixed(2)} s`);
+    const press = g.drain();
+    if (fireAt < 1.6) assert.ok(types(press, 'go').some(e => e.early), 'an early press clears the card');
+    g.release(0);
+    let ev = [];
+    for (let i = 0; i < 20 && !types(ev, 'first').length; i++) ev.push(...advance(g, .1));
+    assert.equal(types(ev, 'first').length, 1, `seed ${seed} hits the rose`);
+    assert.ok(types(ev, 'hit').some(e => e.kind === 'drifter'));
+    ev.push(...advance(g, .5));
+    assert.ok(g.things.some(o => o.type === 'drifter' && !o.first && o.flash === 0), 'the next wave follows promptly');
+  }
+});
+
+test('the opening rose holds normal spawns for 3.5 seconds and duel draws stay unchanged', () => {
+  const g = new Game({ seed: 17 });
+  while (g.card > 0) g.step(1 / 60);
+  advance(g, 3.45);
+  assert.equal(g.wave, 0);
+  assert.equal(g.things.filter(o => !o.first && o.flash === 0).length, 0);
+
+  const seed = 19, duel = new Game({ seed, mode: 'duel' }), expected = rng(seed);
+  assert.equal(duel.first, null);
+  assert.equal(duel.things.length, 0);
+  assert.equal(duel.rand(), expected());
+});
 
 test('a tap fires at once and never slows time', () => {
   const g = stage(); assert.ok(g.press(0)); assert.equal(g.bolts.length, 1); advance(g, .1); g.release(0); advance(g, .3); assert.equal(g.rate, 1); assert.equal(g.players[0].shots, 1); assert.equal(g.players[0].focus, 1);

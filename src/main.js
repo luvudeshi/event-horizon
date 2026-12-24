@@ -54,7 +54,7 @@ function fresh(phase, mode = 'solo') {
   return {
     phase, mode, g: new Game({ seed: (Math.random() * 2 ** 31) | 0, mode }), scr: null, demo: false, bots: [], sparks: new Sparks(1600), cine: null, held: [], later: null, back: null, close: null, gate: null, pops: [],
     t: 0, rest: 9, hurry: false, skip: 0, rung: null, idle: 0, shown: 0, dawn: 0, dusk: 0, shake: 0, kick: 0, punch: 0, shock: 0, seat: 0, flash: 0, heat: 0, jet: 0, focus: 0, palette: 0, eyes: 0, stare: 0, bump: 0, box: 0, n: 0, fell: 0, linger: 0, hush: 0,
-    choir: 0, base: 0, blaze: 0, vault: 1, spark: null, waves: [], turn: null, fall: null, count: null, told: new Set(), feed: 0,
+    choir: 0, base: 0, blaze: 0, vault: 1, spark: null, cold: 0, fire: null, run: null, waves: [], turn: null, fall: null, count: null, told: new Set(), feed: 0,
     at: [.5, .5], wave: 9, p2: [0, 0], keys: {}, padFire: false, home: 1, near: 1, intro: null, want: false, tapped: false
   };
 }
@@ -241,6 +241,11 @@ function seen(p) {
   ]);
 }
 
+function lightRun(at, k, life) {
+  if (calm()) return;
+  S.run = { d: seen(at), t: 0, k, life };
+}
+
 // Add a bounded transient wave unless reduced motion is enabled.
 function wave(k) {
   if (calm()) return;
@@ -396,7 +401,12 @@ function apply(e) {
       shake(1.5);
       ripple(1, e.at);
       wave(.5);
-      S.vault = .1;
+      if (!duel) {
+        S.fire = { d: seen(e.at), p: nrm(e.at), t: 0 };
+        lightRun(e.at, 1.6, 2.1);
+        S.vault = .45;
+        if (!calm()) S.blaze = Math.max(S.blaze, .5);
+      } else S.vault = .1;
       k.burst(e.at, [1, .3, .05], 240, 9, { swirl: 1 });
       k.shell(e.at, [1, .7, .4], 110);
       k.feathers(e.at, [1, .35, .08], 8);
@@ -711,7 +721,12 @@ function fight(dt) {
     if (!S.spark.k) S.spark = null;
   }
   S.blaze = to(S.blaze, quasar ? .3 : 0, S.blaze > .3 || !quasar ? 1.1 : 3, dt);
-  S.vault = to(S.vault, g.boss?.form === 1 ? .42 : 1, 1.6, dt);
+  S.vault = to(S.vault, g.boss?.form === 1 ? duel ? .42 : .72 : 1, 1.6, dt);
+  if (S.fire) S.fire.t += dt;
+  if (S.run) {
+    S.run.t += dt;
+    if (S.run.t > S.run.life) S.run = null;
+  }
   for (const q of S.waves) q.t += dt;
   S.waves = S.waves.filter(q => q.t < 2.2);
   if (S.turn) {
@@ -722,6 +737,7 @@ function fight(dt) {
   S.jet = to(S.jet, quasar && (!g.boss || B) ? 1 : 0, quasar ? 3 : 5, dt);
   if (S.jet < .004 && !quasar) S.jet = 0;
   S.palette = to(S.palette, duel ? 1 : Math.min(2, Math.max(0, g.act)), .9, dt);
+  S.cold = to(S.cold, !duel && g.act === 2 ? 1 : 0, 1.6, dt);
   const slain = g.boss?.hp <= 0, away = c || S.back || slain || g.over || (S.intro && S.intro.k > .06);
   S.near = duel && c ? 0 : clamp(S.near + (away ? -dt / .14 : dt / .24), 0, 1);
   S.home = s01(0, 1, S.near);
@@ -731,7 +747,9 @@ function fight(dt) {
 
   const V = views();
   const bolts = g.bolts.filter(q => !q.feather), feathers = g.bolts.filter(q => q.feather && !q.dead).length;
-  const world = { heat: S.heat, jet: S.jet, wave: S.wave, palette: S.palette, lit: .6, quiet: S.intro ? 1 - S.intro.k : 1, vault: S.vault, choir: S.choir, spark: S.spark, blaze: S.blaze, waves: S.waves.map(q => ({ r: 2.4 + 10 * q.t, k: q.k * Math.exp(-1.1 * q.t) })), hush: S.hush };
+  const fire = !duel && S.fire ? { d: S.fire.d, p: S.fire.p, r: still ? 3.4 : 3.4 * Math.min(1, S.fire.t / 2) ** 1.3 } : null;
+  const run = !duel && S.run ? { d: S.run.d, r: 3.4 * (S.run.t / S.run.life) ** .9, k: S.run.k * (1 - S.run.t / S.run.life) ** .6 } : null;
+  const world = { heat: S.heat, jet: S.jet, wave: S.wave, palette: S.palette, lit: .6, quiet: S.intro ? 1 - S.intro.k : 1, vault: S.vault, choir: S.choir, spark: S.spark, blaze: S.blaze, waves: S.waves.map(q => ({ r: 2.4 + 10 * q.t, k: q.k * Math.exp(-1.1 * q.t) })), hush: S.hush, cold: S.cold, still, fire, run };
   const fx = { hurt: 0, shock: still ? 0 : S.shock, at: S.at, dim: 1, rush: 0, focus: S.focus, flash: still ? 0 : S.flash, rays: .1 };
   if (filmShows) S.fall.world(g.fall, world);
   const calmed = S.close ? 1 - s01(0, .35, S.close.k) : 1;
