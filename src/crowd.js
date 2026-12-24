@@ -406,7 +406,7 @@ function text(mode, D, cam, asp, wide, duel, top, best, k) {
     today(top, asp, wide, k); return;
   }
   if (news) {
-    const a = s01(0, .2, news.t) * (1 - s01(1.7, 2.2, news.t)), y = !wide ? .36 : D.boss ? .75 : -.77;
+    const a = s01(0, .2, news.t) * (1 - s01(1.7, 2.2, news.t)), y = !wide ? -.5 : D.boss ? .75 : -.77;
     dusk(0, y - .04 * S, .95 * S, .26 * S, .8 * a * k);
     say(news.text, 0, y, .13 * S, { alpha: a * k, color: GILT, nib: .22, glow });
     say(news.sub, 0, y - .1 * S, .046 * S, { alpha: a * k });
