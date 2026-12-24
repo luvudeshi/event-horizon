@@ -89,8 +89,8 @@ Remove `rib` and `vault`. Keep starLayer. New function
 3. Its change per pixel, without the seam of atan: G(e) = (sgn·dot((-d.z, d.x), e.xz)/hz·16/TAU/4, e.y/max(sh, 0.05)/π). g = textureGrad(Panes, uv, 0.8·G(dx), 0.8·G(dy)).
 4. Which window: y < -1.2: row 7 if y > -2.21, else 8. y < -0.675: 5 + clamp(floor(x/0.137 + 0.5), -1, 1). y < -0.51: 3. y < 0.78: row 2 (the rose) if y > 0.22 and length(| |x| - 0.101 | + 0.08, y - 0.22) > 0.176, else 0 left (x < 0) or 1 right. Above: 9 if la < 0.865, else 10. on = 2·texelFetch(Burn, ivec2(int(mod(id, 16)), int(row)), 0).r.
 5. In bays with mod(id, 3) > 1.5 colours A and B change places: g.rgb = g.grb.
-6. Colours by act (pal3): A (0.02, 0.10, 1.0) | (0.25, 0.035, 1.0) | (0.75, 0.006, 0.02). B (0.62, 0.012, 0.045) | (0, 0.42, 0.26) | (0.20, 0.004, 0.035). C (1, 0.52, 0.12) | (1, 0.62, 0.30) | (1, 0.34, 0.05). White W (0.95, 0.80, 0.62) | (0.85, 0.80, 0.78) | (1, 0.62, 0.40). A lookup q becomes a colour so: l = min of its r, g, b; tint(q) = A(q.r - l) + B(q.g - l) + C(q.b - l) + W·l. A helper function for this, with the four colours worked out once, is fine.
-7. day = 0.72 + 0.7n.g + 0.5n.r + 0.12·S(-0.9, 0.6, y). amp = mix(0.74, 0.48, Quiet). col = tint(g)·(0.030 + on·amp·day).
+6. Colours by act (pal3): A (0.02, 0.10, 1.0) | (0.25, 0.035, 1.0) | (0.75, 0.006, 0.02). B (0.62, 0.012, 0.045) | (0, 0.31, 0.19) | (0.20, 0.004, 0.035). C (0.88, 0.45, 0.10) | (0.80, 0.48, 0.22) | (0.88, 0.28, 0.035). White W (0.95, 0.80, 0.62) | (0.85, 0.80, 0.78) | (1, 0.62, 0.40). A lookup q becomes a colour so: l = min of its r, g, b; tint(q) = A(q.r - l) + B(q.g - l) + C(q.b - l) + W·l. A helper function for this, with the four colours worked out once, is fine.
+7. day = 0.72 + 0.7n.g + 0.5n.r + 0.12·S(-0.9, 0.6, y). amp = mix(0.74, 0.46, Quiet). col = tint(g)·(0.030 + on·amp·day).
 8. Light spilt on the stone: spill = tint(textureLod(Panes, uv, 6))·on. col += g.a·((1, 0.74, 0.5)·(0.020 + 0.02n.r) + spill·0.55·amp + (1, 0.6, 0.3)·0.015·Shaft). col += spill·0.05·amp. dark = 1 - 0.9·sat(1.5·on) - 0.55·g.a.
 9. If Shaft > 0, coloured beams through the dust: h = 0.45 - y; t2 = t - 0.26h; b2 = fract(2·t2) - 0.5; wide = 0.10 + 0.10·sat(h); ray = exp(-b2²/wide²)·(0.35 + 1.3·S(0.3, 0.8, textureLod(Gas, vec2(0.83·t2, 0.31), 1.5).r)); side = floor(2·t2); beam = tint(textureLod(Panes, vec2((side + 0.5)/8, 0.52 + 0.03·mod(3·side, 5)), 5.5)); beam = beam·beam/(dot(beam, vec3(0.33)) + 0.01). col += beam·ray·on·Shaft·1.9·amp·S(0, 0.25, h)·exp(-1.3·sat(h - 0.2))·(0.45 + 1.2n.b + 0.8n.g).
 
@@ -110,7 +110,7 @@ Remove `rib` and `vault`. Keep starLayer. New function
 - `Big` is the horizon radius: E0 = 1 - Big·h2/(r·r·r); the condition `bb > 2.6` becomes `bb > 2.6 * Big` and inside acos -2.598·Big/bb; `r < 1.0` (fell) becomes `r < Big`; both kicks 0.75·h2·p become 0.75 * Big * h2 * p; after the loop `r < 1.8` becomes `r < 1.8 * Big`; E3 = towards ? 1 - Big·h2/(…); bi = … - 2.594 * Big. With Big = 1 nothing changes.
 - After the last kick, the rest of the bend from here to infinity: if (!fell) v -= 0.5 * Big * h2 * p / (r * r * r * r). (Without it straight stonework shows little steps.)
 - Then vec3 way = SPACE(v), wave = 0, shine = vec3(0); if (Waves.y + Waves.w > 0.0) ripple(bb, Ln, way, wave, shine). d = normalize(way). The declaration of d, ddx, ddy, fp otherwise stays.
-- Targets keep a dim neighbourhood: float shade = 1; for each of the six slots with s_j < 1e8: with O = OP[i_j] and off = dot(O.xyz, Ln), shade = min(shade, 0.25 + 0.75·smoothstep(1.05, OA[i_j].z, sqrt(dot(m_j, m_j) + off²)/O.w)). Put it just before `open` is worked out. The sky line becomes c += tr · shade · drain(sky(d, ddx, ddy, fp, wave)).
+- Targets keep a dim neighbourhood: float shade = mix(1, mix(0.40, 1, smoothstep(4.0, 9.5, bb)), Quiet), so that in a fight the cathedral is calmer near the hole, where the targets fly; for each of the six slots with s_j < 1e8: with O = OP[i_j] and off = dot(O.xyz, Ln), shade = min(shade, 0.14 + 0.86·smoothstep(1.0, OA[i_j].z, sqrt(dot(m_j, m_j) + off²)/O.w)). Put it just before `open` is worked out. The sky line becomes c += tr · shade · drain(sky(d, ddx, ddy, fp, wave)).
 - Just before `float open = …` add c += shine (so it lies over everything, and over the shadow of the hole too).
 
 ## A6. The program with two holes
@@ -131,7 +131,7 @@ Loop, at most 190 steps:
 1. q = p - Two.xyz, r1 = length(p), r2 = length(q). If 1/r1 + M/r2 > 1: fell, break (one common shadow when they touch). If r1 > Far.x and dot(p, v) > 0: break.
 2. n = r2/M. dt = min(stepAt(r1), n < 2.6 ? M·mix(0.045, 0.21, sat((n - 1)/1.6)) : 0.11·r2 - 0.07·M).
 3. Both pulls: k1 = cross(p, v), k2 = cross(q, v); v -= 0.75·(dot(k1, k1)·p/r1⁵ + M·dot(k2, k2)·q/r2⁵)·(dt + dp); dp = dt. (Powers multiplied out.)
-4. If min(r1, n) > 2.2: front = tr. Light that circles a hole: g1 += dt·exp(-((r1 - 1.5)/0.16)²); g2 += dt/M·exp(-((n - 1.5)/0.16)²).
+4. If min(r1, n) > 2.2: front = tr (that is all this condition covers). ALWAYS, on every step, outside that condition, the light that circles a hole is counted: g1 += dt·exp(-((r1 - 1.5)/0.16)²); g2 += dt/M·exp(-((n - 1.5)/0.16)²).
 5. z = p + v·dt. The disc lifts to meet the second hole: height(P) = P.y - Two.y·exp(-|P.xz - Two.xz|²·tight). y0 at p, y1 at z. If y0·y1 < 0 and nd < 5 and tr > 0.02: h = y0/(y0 - y1), x = mix(p, z, h); if length(x.xz) < OUT + 0.5: e = normalize(v); size = pxa·(s + dt·h)·(nd = 0: 1, 1: 3, else 9); f = vec2(size·(1 + 0.4/max(|e.y|, 0.12))); g = torn(x, e, f, M); c += tr·g.rgb; tr *= 1 - g.a; nd++. No dFdx inside the loop.
 6. p = z, s += dt.
 After it: r = length(p). If 1/r + M/length(p - Two.xyz) > 0.55: fell. If not fell: k = cross(p, v), v -= 0.5·(1 + M)·dot(k, k)·p/r⁴. wave = 0, shine = 0, ripple(bb, Ln, v, wave, shine). d = normalize(v), ddx, ddy, fp as in MARCH. If not fell and tr > 0.01: c += tr·drain(sky(d, ddx, ddy, fp, wave)).
@@ -141,7 +141,7 @@ Photon rings: ring = S(0.7, 2.6, g1) + S(0.7, 2.6, g2)·Form; c += front·ring·
 
 ## B1. The windows (module level)
 BAYS = 16, ROWS = 11, FAINT = 16. For each row, in order 0..10: latitude LAT = [-.16, -.16, .19, -.55, -.69, -.69, -.69, -.94, -1.25, .63, 1.16], sideways OFF = [-.075, .075, 0, 0, -.1, 0, .1, 0, 0, 0, 0], rank RANK = [0, 0, .12, .5, .35, .3, .35, .45, .8, .4, .75] (great windows first).
-WINDOWS: for b = 0..15, w = 0..10: a = ((b + .5)/16 - .5)·2π + OFF[w], c = cos(LAT[w]), h = |sin((11b + w)·78.233 + 1.7)·43758.5453| % 1 → { at: 16w + b, d: [cos a·c, sin LAT[w], sin a·c], rank: RANK[w], order: .75h + RANK[w], ph: 6.28h }. Sorted by order: this is the stable order in which they light.
+WINDOWS: for b = 0..15, w = 0..10: a = ((b + .5)/16 - .5)·2π + OFF[w], c = cos(LAT[w]), h = |sin((11b + w)·78.233 + 1.7)·43758.5453| % 1 → { at: 16w + b, d: [cos a·c, sin LAT[w], sin a·c], rank: RANK[w], order: h + .35·RANK[w], ph: 6.28h }. Sorted by order: this is the stable order in which they light.
 
 ## B2. init, programs, baking
 - After BAKE_DISC compile BAKE_GLASS (local, `wall`); it is checked with the others and deleted after baking. After this.last: this.twin = scene(['TWIN']), checked and warmed like the other three. In the warm-up set nothing new.
@@ -152,7 +152,7 @@ WINDOWS: for b = 0..15, w = 0..10: a = ((b + .5)/16 - .5)·2π + OFF[w], c = cos
 2. dt = clamp(T - burnT, 0, .1); burnT = T; this.choir = want. n = FAINT + Math.round(want·(176 - FAINT)). spark = world.spark if its k > 0, else null.
 3. If more than n are in `on`, take out the latest ones. While fewer: the next window is the first in WINDOWS not yet in `on`; but with a spark, and once FAINT are in, the one with the least distance |w.d - spark.d| + .35·w.rank. Add it; if not fresh and there is a spark, its flare = 1. `on` keeps the order of lighting.
 4. For each window in `on`, in order: goal = (one of the first FAINT) ? .16 + .84·min(1, 5·want) : 1; level += (goal - level)·(fresh ? 1 : 1 - exp(-7dt)); flare *= exp(-2.2dt).
-5. blaze = clamp(world.blaze || 0, 0, 1). For every window: breathe = 1 + .06·sin(1.3T + ph) + blaze·(.7 + .2·sin(7T + 3ph)); bytes[at] = min(255, 127.5·(.85·level·breathe + .9·flare)).
+5. blaze = clamp(world.blaze || 0, 0, 1). For every window: breathe = 1 + .06·sin(1.3T + ph) + blaze·(.45 + .2·sin(7T + 3ph)); bytes[at] = min(255, 127.5·(.85·level·breathe + .9·flare)).
 6. Upload with texSubImage2D (RED, UNSIGNED_BYTE) on texture unit 3 with UNPACK_ALIGNMENT 1, then set the alignment back to 4 and the active unit back to 0. No allocation in a frame unless something new is lit.
 
 ## B4. draw
@@ -160,5 +160,5 @@ WINDOWS: for b = 0..15, w = 0..10: a = ((b + .5)/16 - .5)·2π + OFF[w], c = cos
 - Program: world.twin ? this.twin : nova … as before. With world.twin: uniform4f Two = twin.p, twin.m; uniform1f Form = clamp(twin.a ?? 1, 0, 1); no objects are drawn (skip this.objects; the lines and glass over the picture stay).
 - After Gas: unit 2 = this.panes as Panes, unit 3 = this.burnt as Burn, then unit 0 active again. uniform4f Waves from world.waves (r and k of the first two, zeros for missing). uniform4f Spark from world.spark (d and k, or zeros).
 - To the f1 list add Big: world.big ?? 1 and Shaft: clamp(world.blaze || 0, 0, 1).
-- Rays in the last pass: (e.rays ?? .1) + .3·(world.blaze || 0) + .13·(world.jet || 0).
+- Rays in the last pass: (e.rays ?? .1) + .18·(world.blaze || 0) + .13·(world.jet || 0).
 - After context loss everything here is made again by init().

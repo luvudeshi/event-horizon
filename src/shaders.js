@@ -827,8 +827,8 @@ vec4 disc(vec3 x, vec3 d, vec2 f) {
 const SKY = `
 vec3 tint(vec3 q) {
   vec3 A = pal3(vec3(0.02, 0.10, 1.0), vec3(0.25, 0.035, 1.0), vec3(0.75, 0.006, 0.02));
-  vec3 B = pal3(vec3(0.62, 0.012, 0.045), vec3(0.0, 0.42, 0.26), vec3(0.20, 0.004, 0.035));
-  vec3 C = pal3(vec3(1.0, 0.52, 0.12), vec3(1.0, 0.62, 0.30), vec3(1.0, 0.34, 0.05));
+  vec3 B = pal3(vec3(0.62, 0.012, 0.045), vec3(0.0, 0.31, 0.19), vec3(0.20, 0.004, 0.035));
+  vec3 C = pal3(vec3(0.88, 0.45, 0.10), vec3(0.80, 0.48, 0.22), vec3(0.88, 0.28, 0.035));
   vec3 W = pal3(vec3(0.95, 0.80, 0.62), vec3(0.85, 0.80, 0.78), vec3(1.0, 0.62, 0.40));
   float l = min(q.r, min(q.g, q.b));
   return A * (q.r - l) + B * (q.g - l) + C * (q.b - l) + W * l;
@@ -863,7 +863,7 @@ vec3 choir(vec3 d, vec3 dx, vec3 dy, float fp, vec4 n, out float dark) {
   float on = 2.0 * texelFetch(Burn, ivec2(int(mod(id, 16.0)), int(row)), 0).r;
   if (mod(id, 3.0) > 1.5) g.rgb = g.grb;
   float day = 0.72 + 0.7 * n.g + 0.5 * n.r + 0.12 * smoothstep(-0.9, 0.6, y);
-  float amp = mix(0.74, 0.48, Quiet);
+  float amp = mix(0.74, 0.46, Quiet);
   vec3 col = tint(g.rgb) * (0.030 + on * amp * day);
   vec3 spill = tint(textureLod(Panes, uv, 6.0).rgb) * on;
   col += g.a * (vec3(1.0, 0.74, 0.5) * (0.020 + 0.02 * n.r)
@@ -1194,13 +1194,11 @@ void main() {
     v -= 0.75 * (dot(k1, k1) * p / (r1 * r1 * r1 * r1 * r1)
       + M * dot(k2, k2) * q / (r2 * r2 * r2 * r2 * r2)) * (dt + dp);
     dp = dt;
-    if (min(r1, n) > 2.2) {
-      front = tr;
-      float a1 = (r1 - 1.5) / 0.16;
-      float a2 = (n - 1.5) / 0.16;
-      g1 += dt * exp(-a1 * a1);
-      g2 += dt / M * exp(-a2 * a2);
-    }
+    if (min(r1, n) > 2.2) front = tr;
+    float a1 = (r1 - 1.5) / 0.16;
+    float a2 = (n - 1.5) / 0.16;
+    g1 += dt * exp(-a1 * a1);
+    g2 += dt / M * exp(-a2 * a2);
     vec3 z = p + v * dt;
     float y0 = liftHeight(p, tight);
     float y1 = liftHeight(z, tight);
@@ -1609,11 +1607,11 @@ void main() {
       vec3(1.0, 0.34, 0.1)), vec3(1.0, 0.9, 0.7), Heat * 0.8 + 0.2 * Jet))
       * (0.35 + 0.65 * Lit) * (0.9 + 0.9 * Heat) * pow(1.0 + 0.55 * Ln.y, 2.0);
   }
-  float shade = 1.0;
+  float shade = mix(1.0, mix(0.40, 1.0, smoothstep(4.0, 9.5, bb)), Quiet);
   ${slots((j) => `if (s${j} < 1e8) {
     vec4 O${j} = OP[i${j}];
     float off${j} = dot(O${j}.xyz, Ln);
-    shade = min(shade, 0.25 + 0.75 * smoothstep(1.05, OA[i${j}].z,
+    shade = min(shade, 0.14 + 0.86 * smoothstep(1.0, OA[i${j}].z,
       sqrt(dot(m${j}, m${j}) + off${j} * off${j}) / O${j}.w));
   }`)}
   if (!fell && tr > 0.01 && Near <= 0.0) c += tr * shade * drain(sky(d, ddx, ddy, fp, wave));

@@ -11,7 +11,7 @@ const WINDOWS = Array.from({ length: BAYS }, (_, b) => Array.from({ length: ROWS
   const a = ((b + .5) / BAYS - .5) * 2 * Math.PI + OFF[w], c = Math.cos(LAT[w]);
   const h = Math.abs(Math.sin((11 * b + w) * 78.233 + 1.7) * 43758.5453) % 1;
   return { at: 16 * w + b, d: [Math.cos(a) * c, Math.sin(LAT[w]), Math.sin(a) * c],
-    rank: RANK[w], order: .75 * h + RANK[w], ph: 6.28 * h };
+    rank: RANK[w], order: h + .35 * RANK[w], ph: 6.28 * h };
 })).flat().sort((a, b) => a.order - b.order);
 const GRADE = [[.03, .012, -.02], [.004, -.004, .03], [.035, -.012, -.012]];
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
@@ -269,7 +269,7 @@ export class Renderer {
     const blaze = clamp(world.blaze || 0, 0, 1);
     for (const w of WINDOWS) {
       const breathe = 1 + .06 * Math.sin(1.3 * T + w.ph)
-        + blaze * (.7 + .2 * Math.sin(7 * T + 3 * w.ph));
+        + blaze * (.45 + .2 * Math.sin(7 * T + 3 * w.ph));
       this.bytes[w.at] = Math.min(255,
         127.5 * (.85 * this.levels[w.at] * breathe + .9 * this.flare[w.at]));
     }
@@ -562,7 +562,7 @@ export class Renderer {
         Foc: e.focus,
         Cut: e.cut,
         Own: world.quiet,
-        Rays: (e.rays ?? .1) + .3 * (world.blaze || 0) + .13 * (world.jet || 0),
+        Rays: (e.rays ?? .1) + .18 * (world.blaze || 0) + .13 * (world.jet || 0),
         White: Math.max(e.flash || 0, boom)
       });
       tri();
