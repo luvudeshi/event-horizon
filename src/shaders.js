@@ -505,7 +505,7 @@ const SETUP = `
 #undef S
 #define NMAX 12
 uniform vec2 R, Off, Far;
-uniform float T, Foc, Heat, Jet, Hush, Wave, Nova, Pal, Eyes, Quiet, Near, Lit, Vault, Drain, Shaft, Big;
+uniform float T, Foc, Heat, Jet, Hush, Wave, Pal, Eyes, Quiet, Near, Lit, Vault, Drain, Shaft, Big;
 uniform vec3 E, F, U, S;
 uniform int NO;
 uniform vec4 OP[NMAX], OC[NMAX], OA[NMAX];
@@ -768,10 +768,6 @@ vec4 disc(vec3 x, vec3 d, vec2 f) {
     float r = (a - wr + 1.1) * 1.2;
     wv = (exp(-p * p) + 0.35 * exp(-r * r)) * exp(-Wave * 1.1);
   }
-  if (Nova > 0.0) {
-    float m = (a - Nova * 30.0) * 0.8;
-    wv += 1.6 * exp(-m * m);
-  }
   float rnd = mix(0.2 + 1.7 * pow(fract(hs * 3.7), 1.6), 0.5 + 0.35 * fract(hs * 3.7), 0.8 * hq);
   float streak = 0.75 + 0.5 * n3(vec3(X * 16.0 + id, y * 5.0, id));
   float fire = mix((0.13 + 1.8 * fil * fil + 0.9 * n.b) * (0.14 + 1.5 * cloud * cloud), 0.42 * (0.5 + 0.7 * cloud), 0.65 * hq);
@@ -1010,69 +1006,12 @@ vec4 lampRing(vec3 h, float px, vec3 light) {
 export function scene(flags) {
   if (flags.includes('TWIN')) return `${HEAD}${SETUP}${DISC}${SKY}${RIPPLE}${TWIN}`;
   return `${HEAD}${flags.map(flag => `#define ${flag}\n`).join('')}${SETUP}${DISC}${SKY}${LAMP}${FIGURES}
-${SHELL}${RIPPLE}${MARCH}`;
+${RIPPLE}${MARCH}`;
 }
 
 const slots = (make, separator = '\n') => Array.from({ length: 6 }, (_, j) => make(j)).join(separator);
 const nestedSlots = (make, j = 0) => j === 6 ? ''
   : `if (na > ${j}) {\n${make(j)}\n${nestedSlots(make, j + 1)}\n}`;
-
-const SHELL = `
-#ifdef NOVA
-vec4 shell(vec3 g, vec3 d, float s) {
-  vec3 q = g * 7.0;
-  vec3 i = floor(q);
-  vec3 f = q - i;
-  vec3 v1 = vec3(0.0);
-  vec3 id = vec3(0.0);
-  float b1 = 9.0;
-  float b = 9.0;
-  for (int z = -1; z <= 1; z++) {
-    for (int y = -1; y <= 1; y++) {
-      for (int x = -1; x <= 1; x++) {
-        vec3 o = vec3(float(x), float(y), float(z));
-        vec3 v = o + h33(i + o) - f;
-        float l = dot(v, v);
-        if (l < b1) {
-          b1 = l;
-          v1 = v;
-          id = i + o;
-        }
-      }
-    }
-  }
-  for (int z = -1; z <= 1; z++) {
-    for (int y = -1; y <= 1; y++) {
-      for (int x = -1; x <= 1; x++) {
-        vec3 o = vec3(float(x), float(y), float(z));
-        vec3 v = o + h33(i + o) - f;
-        vec3 e = v - v1;
-        float l = dot(e, e);
-        if (l > 1e-4) b = min(b, dot(0.5 * (v + v1), e) / sqrt(l));
-      }
-    }
-  }
-  vec3 h = h33(id + 3.7);
-  vec3 cl = h.x < 0.3 ? RUBY : h.x < 0.55 ? vec3(1.0, 0.45, 0.07)
-    : h.x < 0.75 ? COBALT * 1.4 : h.x < 0.88 ? VIOLET : EMERALD;
-  float gap = 0.02 + 0.27 * pow(Nova, 0.7);
-  float fade = 1.0 - smoothstep(0.45, 0.95, Nova);
-  float px = 0.02 + 0.004 * s;
-  float ed = b - gap;
-  float in1 = smoothstep(-px * 0.5, px * 0.5, ed) * sat((h.y + 0.5 - Nova * 1.5) * 5.0);
-  float ca = abs(dot(g, d));
-  float fl = pow(abs(sin(h.y * 6.3 + Nova * (9.0 + 22.0 * h.z))), 10.0);
-  float hot = exp(-Nova * 11.0);
-  vec3 body = cl * (0.07 + 1.1 * hot + 0.34 * h.z * h.z)
-    + mix(cl, vec3(1.0, 0.8, 0.5), 0.1) * fl * 1.3
-    + vec3(1.0, 0.62, 0.24) * smoothstep(0.03 + px, 0.0, ed) * (0.16 + 0.5 * hot);
-  float leak = exp(-max(b, 0.0) * 9.0) * (1.0 - in1);
-  vec3 li = vec3(1.0, 0.62, 0.26) * (leak * (0.012 + 0.7 * hot) + 0.05 * hot / (0.25 + ca));
-  float far = sat((s - 1.2) * 0.35);
-  return vec4((body * in1 + li) * fade * far, in1 * 0.5 * fade * far);
-}
-#endif
-`;
 
 const RIPPLE = `
 float stepAt(float r) {
@@ -1117,7 +1056,7 @@ uniform vec4 Two;
 uniform float Form;
 float liftHeight(vec3 point, float tight) {
   vec2 q = point.xz - Two.xz;
-  return point.y - Two.y * exp(-dot(q, q) * tight);
+  return point.y - Two.y * smoothstep(0.22, 0.8, Form) * exp(-dot(q, q) * tight);
 }
 vec4 torn(vec3 x, vec3 d, vec2 f, float M) {
   vec3 q = x - Two.xyz;
@@ -1170,6 +1109,7 @@ void main() {
   float pxa = 2.0 / (R.y * Foc);
   gEdge = smoothstep(0.35, 1.25, length(u / vec2(max(R.x / R.y, 0.6), 1.0)));
   float bb = length(cross(E, v0));
+  float grown = smoothstep(0.22, 1.0, Form);
   float M = max(Two.w * Form, 0.02);
   vec3 p = E;
   vec3 v = v0;
@@ -1233,8 +1173,9 @@ void main() {
   vec3 ddx = dFdx(d);
   vec3 ddy = dFdy(d);
   float fp = sqrt(max(dot(ddx, ddx), dot(ddy, ddy)) + 1e-10);
-  if (!fell && tr > 0.01) c += tr * drain(sky(d, ddx, ddy, fp, wave));
-  float ring = smoothstep(0.7, 2.6, g1) + smoothstep(0.7, 2.6, g2) * Form;
+  float shade = mix(mix(1.0, mix(0.40, 1.0, smoothstep(4.0, 9.5, bb)), Quiet), 1.0, grown);
+  if (!fell && tr > 0.01) c += tr * shade * drain(sky(d, ddx, ddy, fp, wave));
+  float ring = smoothstep(0.7, 2.6, g1) + smoothstep(0.7, 2.6, g2);
   c += front * ring * mix(pal3(vec3(1.0, 0.62, 0.24), vec3(1.0, 0.66, 0.36),
     vec3(1.0, 0.34, 0.1)), vec3(1.0, 0.9, 0.7), 0.4 + 0.4 * Heat) * (0.7 + 0.8 * Heat);
   c += shine;
@@ -1303,14 +1244,10 @@ void main() {
   float rc = dot(PL.xyz, rax);
   float app = dot(p - pc, v);
   float pmin = 1e6;
-  vec2 n0 = vec2(1.0, 0.0), n1 = vec2(1.0, 0.0);
-  vec2 y0v = v, y1v = v;
-  float z0 = 1e9, z1 = 1e9;
-  int nd = 0, nv = 0;
+  int nd = 0;
   bool fell = false;
   float s = 0.0;
   float e0 = 1e9, e1 = 1e9, e2 = 1e9, ep = 1e9, er = 1e9;
-  float novaR = Nova * 30.0;
   float far = max(plOn ? Far.y : Far.x, jetOn ? 19.0 : 0.0);
   float dp = 0.0;
   // The ray stays in its start plane, so every step is two-dimensional.
@@ -1451,15 +1388,6 @@ void main() {
       }
     }
     #endif
-    #ifdef NOVA
-    if (Nova > 0.0 && nv < 2 && (r - novaR) * (rq - novaR) < 0.0) {
-      float f = (novaR - r) / (rq - r);
-      vec2 x = p + w * f;
-      if (nv == 0) { n0 = x; z0 = s + dt * f; y0v = v; }
-      else { n1 = x; z1 = s + dt * f; y1v = v; }
-      nv++;
-    }
-    #endif
     p = q;
     r = rq;
     s += dt;
@@ -1518,11 +1446,6 @@ void main() {
   if (nd > 0) g0 = disc(X0, normalize(SPACE(d0)), f0);
   if (nd > 1) g1 = disc(X1, normalize(SPACE(d1)), f1);
   if (nd > 2) g2 = disc(X2, normalize(SPACE(d2)), vec2(pxa * e2 * 10.0 * mag));
-  vec4 h0 = vec4(0.0), h1 = vec4(0.0);
-  #ifdef NOVA
-  if (z0 < 1e8) h0 = shell(normalize(SPACE(n0)), normalize(SPACE(y0v)), z0);
-  if (z1 < 1e8) h1 = shell(normalize(SPACE(n1)), normalize(SPACE(y1v)), z1);
-  #endif
   float glowL = 0.0;
   if (ep < 1e8) {
     vec3 e = normalize(SPACE(pd));
@@ -1541,6 +1464,7 @@ void main() {
     gr.rgb = drain(gr.rgb) * gr.a;
   }
   float shade = mix(1.0, mix(0.40, 1.0, smoothstep(4.0, 9.5, bb)), Quiet);
+  float calmer = 0.0;
   float ring = 0.0;
   float trR = 1.0;
   if (E3 > 0.0) {
@@ -1553,9 +1477,9 @@ void main() {
   vec4 q0 = vec4(e0, e1, e2, s0);
   vec4 q1 = vec4(s1, s2, s3, s4);
   vec4 q2 = vec4(s5, ep, er, t0);
-  vec4 q3 = vec4(t1, z0, z1, 1e9);
+  vec4 q3 = vec4(t1, 1e9, 1e9, 1e9);
   // Resolve nearest meetings front-to-back; even translucent gas cannot hide a target.
-  for (int order = 0; order < 15; order++) {
+  for (int order = 0; order < 13; order++) {
     vec4 a = min(min(q0, q1), min(q2, q3));
     float bs = min(min(a.x, a.y), min(a.z, a.w));
     if (bs >= 1e8) break;
@@ -1572,11 +1496,12 @@ void main() {
       b = q2.x == bs ? 8 : q2.y == bs ? 9 : q2.z == bs ? 10 : 11;
       q2 = mix(q2, vec4(1e9), equal(I + 8, ivec4(b)));
     } else {
-      b = q3.x == bs ? 12 : q3.y == bs ? 13 : 14;
-      q3 = mix(q3, vec4(1e9), equal(I + 12, ivec4(b)));
+      b = 12;
+      q3 = vec4(1e9);
     }
     if (b < 3) {
       vec4 g = b == 0 ? g0 : b == 1 ? g1 : g2;
+      if (calmer > 0.0) g.rgb = mix(g.rgb, vec3(dot(g.rgb, vec3(0.3, 0.5, 0.2))) * vec3(0.16, 0.15, 0.2), calmer);
       c += tr * g.rgb;
       tr *= 1.0 - g.a;
     } else if (b < 9) {
@@ -1586,10 +1511,24 @@ void main() {
       vec3 e = normalize(SPACE(dn));
       vec3 m = (SPACE(nm) - Ln * dot(OP[k].xyz, Ln)) / OP[k].w;
       m -= e * dot(m, e);
-      shade = min(shade, 0.14 + 0.86 * smoothstep(1.0, OA[k].z, length(m)));
+      float hold = OC[k].w > 0.0 ? smoothstep(0.0, 0.7, OC[k].w) : 1.0;
+      shade = min(shade, 1.0 - hold * 0.86 * (1.0 - smoothstep(1.0, OA[k].z, length(m))));
       vec2 hp = PLANE(OP[k].xyz) + nm;
       float ghost = OA[k].x > 6.5 ? 0.0 : smoothstep(0.0, 0.2, -hp.y / length(hp));
+      if (abs(OA[k].x - 2.0) < 0.5) {
+        float near = 0.92 * (1.0 - smoothstep(0.95, OA[k].z, length(m)));
+        if (OC[k].w > 0.0) near *= OC[k].w;
+        calmer = max(calmer, near);
+        c *= 1.0 - 0.6 * near;
+      }
+      vec3 before = c;
+      float beforeTr = tr;
       thing(k, m, e, min(0.35, pxa * bs / OP[k].w * 0.9), ghost, c, tr);
+      if (abs(OA[k].x - 5.0) < 0.5) {
+        float keep = smoothstep(1.0, 2.1, length(hp));
+        c = mix(before, c, keep);
+        tr = mix(beforeTr, tr, keep);
+      }
       if (bs < r0 - 1.0) trR *= tr / max(tb, 1e-4);
     } else if (b == 9) {
       c += tr * (gp.rgb + vec3(1.0, 0.55, 0.2) * glowL);
@@ -1597,13 +1536,9 @@ void main() {
     } else if (b == 10) {
       c += tr * gr.rgb;
       tr *= 1.0 - gr.a;
-    } else if (b < 13) {
+    } else {
       vec3 j = b == 11 ? jt0 : jt1;
       c += max(tr, 0.05) * drain(j / (1.0 + 0.14 * max(j.r, j.b)));
-    } else {
-      vec4 g = b == 13 ? h0 : h1;
-      c += tr * g.rgb;
-      tr *= 1.0 - g.a;
     }
   }
   if (E3 > 0.0) {

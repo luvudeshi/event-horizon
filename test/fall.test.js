@@ -2,8 +2,9 @@ import test from 'node:test'; import assert from 'node:assert/strict';
 import { Fall, OPEN, MERGE } from '../src/fall.js'; import { camera, len } from '../src/physics.js'; import { Sparks } from '../src/particles.js'; import { Board } from '../src/board.js'; import { Game, Bot } from '../src/game.js';
 const all = x => Object.values(x).flat(9).every(v => typeof v === 'object' && v ? all(v) : typeof v !== 'number' || Number.isFinite(v));
 const cam = camera(.4, .1), at = [4.6, .8, 2.1], fresh = () => ({ heat: .3, quiet: 1, vault: .5, lit: .6, blaze: 0, palette: 2 });
-test('the second hole opens where the seraph died, swings wide, then falls in ever faster', () => {
-  const F = new Fall(at, cam), p = F.twin(OPEN + 1e-6).p; assert.ok(len(p.map((x, i) => x - at[i])) < .05);
+test('the dying eye slides aside and the second hole opens there, swings wide, then falls in ever faster', () => {
+  const F = new Fall(at, cam), p = F.twin(OPEN + 1e-6).p; assert.ok(len(F.eye(0).map((x, i) => x - at[i])) < 1e-6, 'the eye starts where it died'); assert.ok(len(p.map((x, i) => x - F.eye(OPEN)[i])) < .05, 'the hole opens where the eye has slid to'); assert.ok(F.twin(OPEN + 1e-6).a < .3, 'small at first');
+  for (let f = .02, q = F.eye(0); f <= OPEN; f += .02) { const e = F.eye(f); assert.ok(len(e.map((x, i) => x - q[i])) < 1.2 && len(e) > 3, 'a smooth slide, clear of the first hole'); q = e; } assert.deepEqual(new Fall(at, cam, true).eye(.5), at);
   let far = 0, d = 0; const turn = []; for (let f = OPEN; f < MERGE; f += .05) { const t = F.twin(f); d = len(t.p); far = Math.max(far, d); assert.ok(t.a >= 0 && t.a <= 1); turn.push(Math.atan2(t.p[2], t.p[0])); }
   assert.ok(far > 6.5 && d < 3.5, far + ' ' + d); const w = turn.slice(1).map((a, i) => Math.atan2(Math.sin(a - turn[i]), Math.cos(a - turn[i]))); assert.ok(w.every(x => x > 0)); assert.ok(w.at(-1) > 2 * w[20]);
   assert.equal(F.twin(OPEN - .01), null); assert.equal(F.twin(MERGE), null);

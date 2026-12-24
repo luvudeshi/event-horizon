@@ -27,4 +27,8 @@ test('the next windows light where the kill was seen, and flare', () => {
   // direction (0,0,1) is a quarter turn on from the seam: bay 12 of 16
   for (const i of fresh) assert.ok(Math.abs(i % 16 + .5 - 12) < 3, `bay ${i % 16}`);
 });
+test('early in a run kills light windows all round, never one side only', () => {
+  const r = make(), d = [0, 0, 1]; let t = run(r, 0, .5, { choir: 0 }); for (let c = 0; c <= .35; c += .02) t = run(r, t, .4, { choir: c, spark: { d, k: 1 } }); run(r, t, 2, { choir: .35 }); const L = lit(r), side = L.filter(i => i % 16 >= 8 && i % 16 < 16).length;
+  assert.ok(L.length > 55 && L.length < 85, 'lit ' + L.length); assert.ok(side / L.length < .8, 'share on the side of the kills ' + side / L.length); for (const k of [0, 4, 8, 12]) assert.ok(L.some(i => i % 16 >= k && i % 16 < k + 4), 'a quarter without light');
+});
 test('a new run starts dark again', () => { const r = make(); run(r, 0, 1, { choir: 1 }); r.burn(1.1, { choir: 0 }); assert.equal(lit(r).length, 0); });

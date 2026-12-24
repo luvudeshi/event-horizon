@@ -960,7 +960,7 @@ void thing(int k, vec3 m, vec3 d, float px, float ghost, inout vec3 c, inout flo
           vec3 g2 = col;
           if (ty == 2) {
             g = mix(vec3(.012, .07, .9), vec3(.03, .2, 1.), hs);
-            g2 = vec3(.3, .66, 1.);
+            g2 = vec3(.05, .28, 1.);
             if (row > .5) {
               g = mix(vec3(.02, .16, 1.), vec3(.1, .4, 1.), hs);
               g2 = vec3(1., .72, .3);
@@ -994,7 +994,7 @@ void thing(int k, vec3 m, vec3 d, float px, float ghost, inout vec3 c, inout flo
             float X = code < 200. ? .62 * mix(.35, 1.3, v) : .46 * mix(1.5, .6, smoothstep(.25, .8, v)) * (1. + 1.3 * (1. - min(gO, 1.)));
             strength = X * (1. - .45 * a);
           } else if (ty == 2) {
-            strength = .95;
+            strength = 1.05;
           } else if (ty == 7) {
             strength = 1.;
           } else if (ty == 11) {
@@ -1004,6 +1004,7 @@ void thing(int k, vec3 m, vec3 d, float px, float ghost, inout vec3 c, inout flo
           }
           body = g * ld * barb * wash * (.3 + .55 * hs + thru * thru + .4 * dl) * strength + g * fr * .5;
           if (ty == 4) body += vec3(1., .06, .4) * (.34 * smoothstep(.7, .98, au) + .2 * smoothstep(.12, .03, au)) * fine;
+          if (ty == 2) body += vec3(1., .56, .16) * .55 * smoothstep(.8, .97, au) * fine;
           body += gilt * smoothstep(.13, .05, au) * fine * (ty == 5 ? .22 : ty == 4 ? 0. : .7) + vec3(1., .9, .75) * key * (ty == 5 ? .05 : .07);
           if (ty == 11) {
             // A feather's edge glows blue before its tip chars away.
@@ -1367,7 +1368,7 @@ void thing(int k, vec3 m, vec3 d, float px, float ghost, inout vec3 c, inout flo
     // Let the pupil consume the breaking eye before its shards disappear.
     float dark = 0.;
     if (bare > 0. && sa < .98) {
-      float Re = .5 * smoothstep(0., .55, fl) + .02;
+      float Re = .13 + .37 * smoothstep(0., .6, fl);
       vec3 xx = normalize(cross(vec3(0., 1., 0.), Q));
       mat3 M = transpose(mat3(xx, cross(Q, xx), Q));
       float eyeB = dot(m, d);
@@ -1381,11 +1382,16 @@ void thing(int k, vec3 m, vec3 d, float px, float ghost, inout vec3 c, inout flo
       }
     }
     body = sb;
-    al = sa * smoothstep(0., .16, fl);
+    al = max(sa * smoothstep(0., .16, fl), dark);
     float bl = exp(-x * (ty == 5 ? 4.4 : 3.4) * (1. + 2.5 * g));
     vec3 K = ty == 5 ? mix(vec3(1., .2, .02), vec3(1., .72, .3), bl) : mix(col, vec3(1., .8, .5), .15 + .55 * bl);
     add += K * bl * fl * fl * fl * 3.2 * (1. - dark);
     halo *= .6 * fl;
+    if (bare > 0.) {
+      float Rr = .13 + .37 * smoothstep(0., .6, fl);
+      float q1 = (x - 1.07 * Rr) / (.05 * Rr + 1.5 * px);
+      add += vec3(1., .72, .4) * 2.2 * exp(-q1 * q1) * smoothstep(.8, .4, fl);
+    }
   }
 
   float sh = 1. - halo * smoothstep(1.7, .5, x) * reach;

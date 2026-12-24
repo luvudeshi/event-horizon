@@ -127,7 +127,7 @@ export function squeeze(E, p, face) {
 function mood(g) {
   const B = g.boss;
   const seat = g.posOf(0), p = g.bossAt();
-  const want = B.shield > .02 ? .16 * B.charge : 1;
+  const want = 1 - (1 - (.5 + .1 * B.charge)) * ramp(B.shield / .3);
   let record = moods.get(g);
   if (!record || record.boss !== B || g.t < record.t) {
     record = {

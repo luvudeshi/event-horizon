@@ -261,6 +261,33 @@ function pour(soft = .1) {
   n = o;
 }
 
+// Remove short runs while keeping the final run.
+function tidy() {
+  let kept = 0;
+  for (let r = 0; r < nr; r++) {
+    const a = runs[r * 2], b = runs[r * 2 + 1];
+    if (r < nr - 1 && b - a < 14) continue;
+    runs[kept * 2] = a;
+    runs[kept * 2 + 1] = b;
+    kept++;
+  }
+  nr = kept;
+}
+
+// Fade both sides of each break in a trail.
+function torn(i) {
+  const q = i / F;
+  for (let r = 0; r < nr; r++) {
+    const a = runs[r * 2], b = runs[r * 2 + 1];
+    if (q < a || q >= b) continue;
+    const start = r === 0 && q === a, tip = r === nr - 1 && q === b - 1;
+    const far = r === 0 || tip ? 1 : s01(0, 24, q - a) * s01(14, 55, b - a);
+    const near = r === nr - 1 || start ? 1 : s01(0, 24, b - q);
+    return far * near;
+  }
+  return 1;
+}
+
 function strokes(fn, longest = 6) {
   for (let r = 0; r < nr; r++) {
     const a = runs[r * 2];
@@ -497,10 +524,11 @@ function shot(L, cam, b, tip, own, gone, fade = 1) {
   const len = flight(cam, b, tip, mine);
   if (!nr) return;
   pour(b.owner === 'boss' ? .04 : .1);
+  tidy();
   const v = b.v || b.sim?.v;
   const r = length3(tip[0], tip[1], tip[2]);
   const away = v && dot(tip, v) > 0;
-  const outAlpha = (away ? 1 - s01(mine ? 11 : 15, mine ? 17 : 22, r) : 1) * (b.owner === 'boss' ? 1 : fade);
+  const outAlpha = (away ? 1 - s01(mine ? 8 : 15, mine ? 13 : 22, r) : 1) * (b.owner === 'boss' ? 1 : fade);
   if (b.owner === 'boss') {
     dread(L, cam, b, tip, len, gone, outAlpha);
     return;
@@ -513,7 +541,7 @@ function shot(L, cam, b, tip, own, gone, fade = 1) {
   const burn = gone * SPEED * 1.5;
   const young = mine ? 1 - s01(.22, .5 + .2 * big, b.t + gone) : 1;
   const k = i => clamp(1 - (len - raw[i + 2] + burn) / SPEED / life(raw[i + 4], long), 0, 1);
-  const al = i => Math.min(1, 1.9 * k(i)) * outAlpha * (mine && raw[i + 2] < JOIN ? young * mix(.45, 1, raw[i + 2] / JOIN) : 1);
+  const al = i => Math.min(1, 1.9 * k(i)) * outAlpha * (mine && raw[i + 2] < JOIN ? young * mix(.45, 1, raw[i + 2] / JOIN) : 1) * (nr > 1 ? torn(i) : 1);
 
   strokes((i, j) => {
     const a = al(i);

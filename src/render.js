@@ -11,8 +11,9 @@ const WINDOWS = Array.from({ length: BAYS }, (_, b) => Array.from({ length: ROWS
   const a = ((b + .5) / BAYS - .5) * 2 * Math.PI + OFF[w], c = Math.cos(LAT[w]);
   const h = Math.abs(Math.sin((11 * b + w) * 78.233 + 1.7) * 43758.5453) % 1;
   return { at: 16 * w + b, d: [Math.cos(a) * c, Math.sin(LAT[w]), Math.sin(a) * c],
-    rank: RANK[w], order: h + .35 * RANK[w], ph: 6.28 * h };
+    rank: RANK[w], order: h + .7 * RANK[w], ph: 6.28 * h };
 })).flat().sort((a, b) => a.order - b.order);
+WINDOWS.forEach((w, i) => { w.turn = i / WINDOWS.length; });
 const GRADE = [[.03, .012, -.02], [.004, -.004, .03], [.035, -.012, -.012]];
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
 
@@ -99,13 +100,12 @@ export class Renderer {
     const wall = program(gl, BAKE_GLASS);
     this.scene = program(gl, scene([]));
     this.loud = program(gl, scene(['JETS']));
-    this.last = program(gl, scene(['JETS', 'NOVA']));
     this.twin = program(gl, scene(['TWIN']));
     this.down = program(gl, DOWN);
     this.up = program(gl, UP);
     this.streak = program(gl, STREAK);
     this.fin = program(gl, FINAL);
-    for (const q of [sky, disc, wall, this.scene, this.loud, this.last, this.twin,
+    for (const q of [sky, disc, wall, this.scene, this.loud, this.twin,
       this.down, this.up, this.streak, this.fin]) {
       check(gl, q);
     }
@@ -130,7 +130,7 @@ export class Renderer {
     gl.activeTexture(gl.TEXTURE0);
     gl.bindTexture(gl.TEXTURE_2D, this.gas);
     gl.viewport(0, 0, 4, 4);
-    for (const q of [this.scene, this.loud, this.last, this.twin]) {
+    for (const q of [this.scene, this.loud, this.twin]) {
       gl.useProgram(q.p);
       gl.uniform1i(q.u('Sky'), 1);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
@@ -250,7 +250,7 @@ export class Renderer {
         for (const w of WINDOWS) {
           if (this.on.has(w)) continue;
           const d = Math.hypot(w.d[0] - spark.d[0], w.d[1] - spark.d[1], w.d[2] - spark.d[2]);
-          const k = d + .35 * w.rank;
+          const k = d + .35 * w.rank + 5 * Math.max(0, w.turn - want - .06);
           if (k < score) { score = k; next = w; }
         }
       } else {
@@ -328,7 +328,7 @@ export class Renderer {
       this.tg = set;
       return;
     }
-    if (this.sets.size > 4) {
+    if (this.sets.size > 5) {
       const [oldKey, old] = this.sets.entries().next().value;
       this.sets.delete(oldKey);
       for (const pic of [old.main, ...old.mip, ...old.st]) {
@@ -394,11 +394,10 @@ export class Renderer {
     const heat = clamp(world.heat ?? .3, 0, 1);
     const pal = clamp(world.palette || 0, 0, 2);
     const pl = world.planet;
-    const nova = world.nova > 0 ? Math.max(.001, 1 - world.nova) : 0;
     const { main, mip, st } = this.tg;
 
     for (const v of views) {
-      const q = world.twin ? this.twin : nova !== 0 ? this.last : world.jet > .001 ? this.loud : this.scene;
+      const q = world.twin ? this.twin : world.jet > .001 ? this.loud : this.scene;
       const x = Math.round(v.x * main.w);
       const w = Math.round((v.x + v.w) * main.w) - x;
       const h = Math.round(v.h * main.h);
@@ -444,7 +443,6 @@ export class Renderer {
         Jet: world.jet,
         Hush: clamp(world.hush || 0, 0, 1),
         Wave: world.wave ?? 9,
-        Nova: nova,
         Pal: pal,
         Eyes: world.eyes,
         Lit: world.lit ?? 1,
@@ -464,8 +462,7 @@ export class Renderer {
         gl.uniform4f(q.u('Two'), twin.p[0], twin.p[1], twin.p[2], twin.m);
         gl.uniform1f(q.u('Form'), clamp(twin.a ?? 1, 0, 1));
       }
-      let far = Math.max(15, Math.hypot(...v.cam.E) * 1.02,
-        nova ? Math.min(32, nova * 30 + 2) : 0);
+      let far = Math.max(15, Math.hypot(...v.cam.E) * 1.02);
       for (const o of v.objs || []) far = Math.max(far, Math.hypot(...o.p) + o.r * 2.5);
       gl.uniform2f(q.u('Far'), far, Math.max(far, pl ? Math.hypot(...pl.p) + pl.r * 2.5 : 0));
       if (pl && pl.p) gl.uniform4f(q.u('PL'), pl.p[0], pl.p[1], pl.p[2], pl.r);
@@ -532,7 +529,6 @@ export class Renderer {
     const m = pal % 1;
     gl.uniform3f(q.u('Tint'), g[0] + (g2[0] - g[0]) * m,
       g[1] + (g2[1] - g[1]) * m, g[2] + (g2[2] - g[2]) * m);
-    const boom = nova ? .5 * Math.min(1, nova / .04) * Math.exp(-nova / .065) : 0;
     gl.uniform2f(q.u('P'), 1 / this.cv.width, 1 / this.cv.height);
     gl.uniform2f(q.u('Px'), 1 / main.w, 1 / main.h);
     for (const v of views) {
@@ -546,7 +542,7 @@ export class Renderer {
       const at = e.at || [v.x + v.w / 2, 1 - v.y - v.h / 2];
       const by = 1 - v.y - v.h;
       const own = p => [(p[0] - v.x) / v.w, (p[1] - by) / v.h];
-      const sun = e.from && boom < .02 ? own(e.from) : hole(v.cam, w / h);
+      const sun = e.from ? own(e.from) : hole(v.cam, w / h);
       const k = sun === null ? 0 : sun[2] ?? 1;
       gl.viewport(x, y, w, h);
       gl.uniform4f(q.u('Vw'), x / W, y / H, w / W, h / H);
@@ -563,7 +559,7 @@ export class Renderer {
         Cut: e.cut,
         Own: world.quiet,
         Rays: (e.rays ?? .1) + .18 * (world.blaze || 0) + .13 * (world.jet || 0),
-        White: Math.max(e.flash || 0, boom)
+        White: e.flash || 0
       });
       tri();
     }

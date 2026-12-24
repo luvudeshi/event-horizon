@@ -4,6 +4,7 @@ import { clamp, add } from './physics.js';
 
 export const OPEN = .85;
 export const MERGE = 4.6;
+const SEED = .22, ASIDE = 1.2;
 const MASS = .62, POW = .3, WIDE = 8.4, TURN = 1 - 1.5 * POW;
 
 // Place a point by its polar angle, elevation, and radius.
@@ -17,9 +18,20 @@ export class Fall {
     this.ang = Math.atan2(cam.E[2], cam.E[0]);
     this.lift = Math.asin(clamp(cam.E[1] / cam.R, -1, 1));
     this.R = cam.R;
-    this.a0 = Math.atan2(at[2], at[0]);
-    this.y0 = at[1];
-    this.sep = clamp(Math.hypot(at[0], at[2]), 3.4, 7);
+    const from = Math.atan2(at[2], at[0]) - this.ang;
+    this.from = Math.atan2(Math.sin(from), Math.cos(from));
+    this.side = this.from < 0 ? -1 : 1;
+    this.a0 = this.ang + this.side * ASIDE;
+    this.y0 = .5;
+    this.sep = 6.6;
+  }
+
+  // Slide the dying eye toward the second hole's birth place.
+  eye(f) {
+    if (this.still) return this.at.slice();
+    const k = soft(.08, OPEN, f), r0 = Math.hypot(this.at[0], this.at[2]);
+    const r = mix(r0, this.sep, k), a = this.ang + mix(this.from, this.side * ASIDE, k);
+    return [Math.cos(a) * r, mix(this.at[1], this.y0, k), Math.sin(a) * r];
   }
 
   // Describe the opening second hole at film time f.
@@ -36,7 +48,7 @@ export class Fall {
     return {
       p: [Math.cos(ang) * distance, this.y0 * s01(2.4, OPEN, f), Math.sin(ang) * distance],
       m: MASS,
-      a: s01(OPEN, OPEN + .9, f)
+      a: SEED + (1 - SEED) * s01(OPEN, OPEN + 1.1, f)
     };
   }
 
@@ -51,7 +63,7 @@ export class Fall {
     if (f >= MERGE) return { p: [0, 0, 0], v: [0, 0, 0], m: this.big(f - MERGE) };
     if (f < OPEN) {
       if (this.still || f <= .22) return null;
-      return { p: this.at, v: [0, 0, 0], m: .03 + .3 * s01(.22, .7, f) };
+      return { p: this.eye(f), v: [0, 0, 0], m: .03 + .3 * s01(.22, .7, f) };
     }
     const a = this.twin(f), b = this.twin(Math.min(f + .02, MERGE - .001));
     if (!a || !b) return null;
@@ -93,7 +105,6 @@ export class Fall {
   world(f, w) {
     const near = s01(2, MERGE, f), t = f - MERGE;
     w.quiet = mix(w.quiet, .35, s01(.2, 1.2, f));
-    w.nova = 0;
     if (t < 0) {
       w.heat = mix(w.heat, .8, near);
       w.vault = mix(w.vault, .6, s01(.1, 1.1, f));
