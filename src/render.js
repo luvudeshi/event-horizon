@@ -344,7 +344,7 @@ export class Renderer {
       this.tg = set;
       return;
     }
-    if (this.sets.size > 5) {
+    if (this.sets.size > 6) {
       const [oldKey, old] = this.sets.entries().next().value;
       this.sets.delete(oldKey);
       for (const pic of [old.main, ...old.mip, ...old.st]) {

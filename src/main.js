@@ -888,7 +888,7 @@ function fight(dt) {
   }
   world.bars = S.box * .11;
   const riding = c || S.back;
-  world.detail = g.boss?.dive ? .8 : filmShows ? dancing ? .8 : .9 : g.boss?.form === 1 && !riding ? feathers >= 2 ? .8 : .85 : S.intro || B && !riding ? S.jet > 0 ? .8 : .85 : c ? S.cineOf.kind === 'boss' ? .6 : .8 : g.boss && S.back ? .85 : S.jet > 0 ? .85 : g.things.filter(q => q.flash > 0).length > 2 ? .9 : (S.mode !== 'duel' && g.act === 1 ? .95 : 1);
+  world.detail = g.boss?.dive ? .8 : filmShows ? dancing ? .75 : .9 : g.boss?.form === 1 && !riding ? feathers >= 2 ? .8 : .85 : S.intro || B && !riding ? S.jet > 0 ? .8 : .85 : c ? S.cineOf.kind === 'boss' ? .6 : .8 : g.boss && S.back ? .85 : S.jet > 0 ? .85 : g.things.filter(q => q.flash > 0).length > 2 ? .9 : (S.mode !== 'duel' && g.act === 1 ? .95 : 1);
   lines.end();
   G.end();
   cams = V.map(v => v.cam);
@@ -973,7 +973,7 @@ function ready() {
     };
     const words = f => () => { hud.begin(); f(); };
     const small = s => words(() => { for (const h of [.031, .036, .038]) hud.say(s, 0, 0, h, { align: 'center' }); });
-    chores = [warmLenses, show({ palette: 2, eyes: 1, detail: .85 }), show({ palette: 2, eyes: 1, detail: .8 }), show({ palette: 2, eyes: 1, detail: .6 }), show({ jet: .5, detail: .85 }), show({ detail: 1 }), show({ detail: .95 }), show({ twin: { p: [5, 0, 0], m: .6, a: 1 }, detail: .9 }), show({ twin: { p: [5, 0, 0], m: .6, a: 1 }, detail: .8 })];
+    chores = [warmLenses, show({ palette: 2, eyes: 1, detail: .85 }), show({ palette: 2, eyes: 1, detail: .8 }), show({ palette: 2, eyes: 1, detail: .6 }), show({ jet: .5, detail: .85 }), show({ detail: 1 }), show({ detail: .95 }), show({ twin: { p: [5, 0, 0], m: .6, a: 1 }, detail: .9 }), show({ twin: { p: [5, 0, 0], m: .6, a: 1 }, detail: .75 })];
     for (const name of NAMES()) chores.push(() => Cards.warm(name));
     for (const act of ACTS) for (const sentence of act.sub.match(/[^.]+\./g)) chores.push(small(sentence));
     for (const [k, [a, b]] of Object.entries(PERKS)) {

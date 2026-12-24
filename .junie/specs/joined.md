@@ -24,3 +24,8 @@ CACHE is 'event-horizon-8', and 'src/twin.js' is added to FILES after 'src/fall.
 - README.md, "How a run goes": 1: one large green rose hangs before the hole when the run begins; its burst lights the first windows. 4: the cathedral goes cold and dark; once or twice the seraph hides straight behind the hole and only a shot sent round the rim finds it; when it is nearly beaten it sets the whole place alight. 5 in words for a visitor, without the times in seconds and without code names: a second black hole opens, for fourteen seconds you shoot while both bend your shots, everything counts double, nothing can hurt you, a shot that goes between the holes pays extra, then they become one; Escape skips to the merge and then to the end, and the win is kept. **Do not touch the line that begins with "Built with JetBrains".**
 - `.junie/specs/dance.md`: no change. `.junie/specs/fight.md`: no change.
 Plain short sentences, same tone and length as the text around them, no history of what was before.
+
+## Speed of the dance (measured: about a tenth less time per frame, no visible loss)
+1. src/main.js: `world.detail` while dancing is .75 (was .8). In ready() the twin picture made ahead at .8 is made at .75 instead; the one at .9 stays.
+2. src/render.js, resize(): seven sizes are kept instead of six (`this.sets.size > 6`), because .75 is one more.
+3. DESIGN.md (the list of `detail` values and 'six sizes are kept') and README.md ('The dance renders at detail .8') say the same as the code.
