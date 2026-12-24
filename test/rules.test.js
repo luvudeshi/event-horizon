@@ -28,6 +28,8 @@ test('the first rose is hit from an unmoved aim throughout the opening', () => {
 
 test('the opening rose holds normal spawns for 3.5 seconds and duel draws stay unchanged', () => {
   const g = new Game({ seed: 17 });
+  const solo = new Game({ seed: 19 }), soloRng = rng(19);
+  assert.equal(solo.rand(), soloRng(), 'the opening rose consumes no discarded-wave draws');
   while (g.card > 0) g.step(1 / 60);
   advance(g, 3.45);
   assert.equal(g.wave, 0);

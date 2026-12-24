@@ -6,7 +6,7 @@ const second = (seed = 1) => { const g = stage(1, seed); g.nextAct(); advance(g,
 const flock = g => { advance(g, 2.3); g.boss.safe = 0; g.boss.charge = 1; let n = 0; while (g.bolts.filter(b => b.feather).length < 3 && n++ < 200) g.step(1 / 120); g.drain(); return g.bolts.filter(b => b.feather); };
 
 test('one feather shot down burns its neighbours and sets the eye back', () => {
-  const g = second(), f = flock(g); assert.equal(f.length, 3); const near = f.slice(1).filter(b => len(sub(b.p, f[0].p)) < 3).length; assert.ok(near >= 1, 'they fly close enough to burn each other');
+  const g = second(2), f = flock(g); assert.equal(f.length, 3); const near = f.slice(1).filter(b => len(sub(b.p, f[0].p)) < 3).length; assert.ok(near >= 1, 'they fly close enough to burn each other');
   g.boss.charge = .8; const shot = g.shoot(f[0].p.slice(), [0, 1, 0], 0, false, { live: 0 }), before = g.players[0].score; const ev = []; g.step(1 / 240); ev.push(...g.drain());
   const hits = types(ev, 'hit').filter(e => e.kind === 'bolt'); assert.equal(hits.length, 1 + near); assert.ok(f[0].dead && shot.dead); assert.ok(g.players[0].score - before >= 240); assert.ok(g.boss.charge < .5 && g.boss.charge > .4, 'charge ' + g.boss.charge); assert.equal(types(ev, 'hurt').length, 0);
 });

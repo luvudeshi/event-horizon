@@ -53,7 +53,7 @@ let S, cams = [camera(0, .17)];
 function fresh(phase, mode = 'solo') {
   return {
     phase, mode, g: new Game({ seed: (Math.random() * 2 ** 31) | 0, mode }), scr: null, demo: false, bots: [], sparks: new Sparks(1600), cine: null, held: [], later: null, back: null, close: null, gate: null, pops: [],
-    t: 0, rest: 9, hurry: false, skip: 0, rung: null, idle: 0, shown: 0, dawn: 0, dusk: 0, shake: 0, kick: 0, punch: 0, shock: 0, seat: 0, flash: 0, heat: 0, jet: 0, focus: 0, palette: 0, eyes: 0, stare: 0, bump: 0, box: 0, n: 0, fell: 0, linger: 0, lunged: -Infinity, dived: false, hush: 0,
+    t: 0, rest: 9, hurry: false, skip: 0, rung: null, idle: 0, shown: 0, dawn: 0, dusk: 0, shake: 0, kick: 0, punch: 0, shock: 0, seat: 0, flash: 0, heat: 0, jet: 0, focus: 0, palette: 0, eyes: 0, stare: 0, bump: 0, box: 0, n: 0, fell: 0, linger: 0, lunged: -Infinity, keepCall: 0, hush: 0,
     choir: 0, base: 0, blaze: 0, vault: 1, spark: null, cold: 0, fire: null, run: null, waves: [], turn: null, fall: null, count: null, told: new Set(), feed: 0,
     at: [.5, .5], wave: 9, p2: [0, 0], keys: {}, padFire: false, home: 1, near: 1, intro: null, want: false, tapped: false
   };
@@ -272,6 +272,7 @@ const LABEL = { SLINGSHOT: 'Slingshot', BACKSTAB: 'From behind', 'FULL CIRCLE': 
 
 function say(text, o = {}, i = 0) {
   if (S.phase !== 'play') return;
+  if (S.t < S.keepCall && S.g.boss?.dive) return;
   if (S.cine || S.back) { S.later = [text, o, i]; return; }
   if (S.mode !== 'duel' && S.g.card > 0) {
     if (o.keep) S.later = [text, o, i];
@@ -325,7 +326,7 @@ function apply(e) {
       shake(1.2);
       ripple(1, e.at);
       wave(.5);
-      lightRun(mul(S.g.seat().n, -6), 2, 1.5);
+      lightRun(mul(S.g.seat().n, -6), 1.6, 1.9);
       k.burst(e.at, COL.drifter, 170, 8, { swirl: 1 });
       k.shell(e.at, [1, .85, .5], 90);
       break;
@@ -404,8 +405,8 @@ function apply(e) {
       break;
     case 'dive':
       shake(.5);
-      S.dived = true;
       say('Shoot round the hole', { tone: 'ruby', life: e.n > 1 ? 1.9 : 3, keep: true, bold: true });
+      S.keepCall = S.t + 2;
       break;
     case 'lunge':
       shake(.7);
@@ -768,7 +769,7 @@ function fight(dt) {
   const V = views();
   const bolts = g.bolts.filter(q => !q.feather), feathers = g.bolts.filter(q => q.feather && !q.dead).length;
   const fire = !duel && S.fire ? { d: S.fire.d, p: S.fire.p, r: still ? 3.4 : 3.4 * Math.min(1, S.fire.t / 2) ** 1.3 } : null;
-  const run = !duel && S.run ? { d: S.run.d, r: 3.4 * (S.run.t / S.run.life) ** .9, k: S.run.k * (1 - S.run.t / S.run.life) ** .6 } : null;
+  const run = !duel && S.run ? { d: S.run.d, r: .8 + 2.6 * (S.run.t / S.run.life) ** .9, k: S.run.k * (1 - S.run.t / S.run.life) ** .6 } : null;
   const world = { heat: S.heat, jet: S.jet, wave: S.wave, palette: S.palette, lit: .6, quiet: S.intro ? 1 - S.intro.k : 1, vault: S.vault, choir: S.choir, spark: S.spark, blaze: S.blaze, waves: S.waves.map(q => ({ r: 2.4 + 10 * q.t, k: q.k * Math.exp(-1.1 * q.t) })), hush: S.hush, cold: S.cold, still, fire, run };
   const fx = { hurt: 0, shock: still ? 0 : S.shock, at: S.at, dim: 1, rush: 0, focus: S.focus, flash: still ? 0 : S.flash, rays: .1 };
   if (filmShows) S.fall.world(g.fall, world);

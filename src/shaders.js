@@ -879,9 +879,9 @@ vec3 choir(vec3 d, vec3 dx, vec3 dy, float fp, vec4 n, out float dark) {
   dark = 1.0 - 0.9 * clamp(1.5 * on, 0.0, 1.0) - 0.55 * g.a;
   if (RunK > 0.0) {
     float b = acos(clamp(dot(d, Run.xyz), -1.0, 1.0)) - Run.w;
-    float head = exp(-b * b * 60.0);
-    float tail = b < 0.0 ? exp(3.0 * b) : 0.0;
-    col += RunK * (g.a * vec3(1.0, 0.62, 0.22) * (0.9 * head + 0.22 * tail) * (0.5 + n.g) + col * 1.6 * head);
+    float head = exp(-b * b * 90.0);
+    float tail = b < 0.0 ? exp(2.2 * b) : 0.0;
+    col += RunK * (g.a * g.a * vec3(1.0, 0.5, 0.13) * (0.8 * head + 0.6 * tail) * (0.4 + n.g) + col * 0.5 * head);
   }
   if (Shaft > 0.0) {
     float h = 0.45 - y;

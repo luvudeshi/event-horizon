@@ -220,10 +220,6 @@ export class Game {
         };
       }
       if (this.act === 0) {
-        const ids = this.ids;
-        this.drifters(3);
-        this.things.length = 0;
-        this.ids = ids;
         this.first = this.put('drifter', { first: true, rad: 1.15 });
         this.hold = 3.5;
       } else this.spawnWave();
@@ -453,13 +449,14 @@ export class Game {
     for (const o of this.things) if (this.hittable(o)) targets.push({ kind: o.type, type: o.type, thing: o, rad: o.rad, shield: o.shield, at: u => this.at(o, t0 + u) });
     if (this.bossOpen() && this.boss.safe <= .5) {
       const dive = this.boss.dive;
-      const target = { kind: 'boss', type: 'boss', rad: this.bossRad(), shield: this.boss.shield, from: this.boss.safe, at: u => {
-        const at = this.bossAt(t0 + u);
-        const hidden = dive && this.boss.form === 0 && dive.t + u > DIVE.fold * .7 && dive.t + u < DIVE.fold + DIVE.wait;
-        // Aim inside the eye's hit volume, just off the straight-through-hole line.
-        return hidden ? add(at, nrm(cross(at, [0, 1, 0])), 1.6) : at;
-      } };
-      if (this.bossHides()) target.ease = DIVE.ease;
+      const target = { kind: 'boss', type: 'boss', rad: this.bossRad(), shield: this.boss.shield, from: this.boss.safe, at: u => this.bossAt(t0 + u) };
+      if (this.bossHides()) {
+        target.ease = DIVE.ease;
+        target.aim = u => {
+          const at = this.bossAt(t0 + u);
+          return add(at, nrm(cross(at, [0, 1, 0])), 1.6);
+        };
+      }
       targets.push(target);
     }
     for (const b of this.bolts) if (b.feather && !b.dead && b.fly.life - (this.t - b.fly.t0) > .1) {
@@ -497,6 +494,18 @@ export class Game {
       const late = c => c && (!(T.from > 0) || c.t > T.from);
       const c = contact(from, dir, bend, T.at, (T.rad + grow) * .92);
       if (late(c) && !this.isBlocked(T, c, heavy)) return dir;
+      if (!c && T.ease) {
+        const n = nrm(mul(from, -1)), e = nrm(add(dir, n, -dot(dir, n)));
+        for (const k of [1, -1, 2, -2]) {
+          const d = nrm(add(dir, e, k * this.rules.assist * T.ease * .5));
+          const q = contact(from, d, bend, T.at, T.rad * .95);
+          if (q) {
+            offer(d, Math.abs(k) * this.rules.assist * .45);
+            break;
+          }
+        }
+        continue;
+      }
       const s = refine(from, dir, bend, T.at, 5, T.rad * .5), a = angle(s.dir, dir) / (T.ease || 1);
       if (s.dist < T.rad && a < cost) {
         if (T.from > 0) {
@@ -589,20 +598,22 @@ export class Game {
     const c = this.cam(i), p = this.players[i], b = { p: c.E.slice(), v: mul(aimDir(c, p.mx, p.my), SPEED) };
     const T = this.targets(i), heavy = p.focusing, pts = [];
     let lock = false, dead = false, hit = 0;
-    const N = Math.round(this.rules.trace * 420 * (this.bossHides() ? 1.35 : 1));
+    const hiding = this.bossHides(), N = Math.round(this.rules.trace * 420 * (hiding ? 1.35 : 1));
     // Trace shows raw aim; only the fired volley gets assist.
     for (let n = 0; n < N; n++) {
       const r = stepBolt(b, this.rules.bend);
       if (r < 1) { pts.push(b.p.slice()); break; }
       if (r > 17 && dot(b.p, b.v) > 0) break;
-      if (n % 5 === 0) {
-        pts.push(b.p.slice());
+      const sample = n % 5 === 0;
+      if (sample) pts.push(b.p.slice());
+      if (sample || hiding) {
         const t = (n + 1) * STEP;
         if (!lock && !dead) for (const q of T) {
+          if (!sample && q.kind !== 'boss') continue;
           if (len(sub(q.at(t), b.p)) < q.rad + (heavy ? HEAVY_RAD : 0)) {
             if (q.kind === 'boss' && t <= q.from) { dead = true; break; }
             if (this.isBlocked(q, { t, v: b.v }, heavy)) dead = true;
-            else if (!lock) { lock = true; hit = pts.length; }
+            else if (!lock) { lock = true; hit = pts.length + (sample ? 0 : 1); }
           }
         }
       }
@@ -860,6 +871,7 @@ export class Game {
 
   hitBoss(b, back) {
     const B = this.boss, at = this.bossAt(), diving = !!B.dive, caught = this.bossHides();
+    const foldHit = diving && !caught && B.dive.t <= DIVE.fold * .7;
     if (B.safe > 0 || b.vol.boss) {
       b.vol.saved = true;
       if (B.safe > 0 && !b.vol.boss) this.emit('block', { at: add(at, nrm(sub(this.posOf(0), at)), .8), early: true });
@@ -928,7 +940,7 @@ export class Game {
         B.guard = 0;
         B.thrown = 0;
         this.left = Math.max(this.left, FORM_LEFT);
-        if (!diving) this.bossMove(2, 1.9);
+        this.bossMove(2, 1.9);
         this.clear();
         this.gap = 0;
         this.emit('bossphase', { phase });
@@ -941,13 +953,19 @@ export class Game {
     if (caught) {
       const p = this.players[b.owner];
       p.focus = 1;
-      B.safe = .6;
-      B.guard = 0;
-      B.open = 3.6;
-      B.shield = 0;
+      if (B.form === 0) {
+        B.safe = .6;
+        B.guard = 0;
+        B.open = 3.6;
+        B.shield = 0;
+      }
       if (B.hp > 0 && (B.form === 0 || phase === 2)) this.cine(b, at, 'boss', 'ROUND', true);
-      this.bossMove(phase, 1.7);
-    } else if (diving) this.surface();
+      if (B.form === 0) this.bossMove(phase, 1.7);
+    } else if (diving && !foldHit && phase < 2) this.surface();
+    if (foldHit && B.form === 0 && B.dive) {
+      B.safe = Math.min(B.safe, .3);
+      B.guard = 0;
+    }
     this.hitStop(b.heavy ? .11 : .07, true);
   }
 
@@ -1302,7 +1320,7 @@ export class Bot {
     }
     if (!best) return null;
     const heavy = !(hiding && best.kind === 'boss') && can && best.kind !== 'feather' && (best.shield > .5 || this.rand() < (p.focus > .8 ? .4 : .08) || g.quasar > 0 && this.rand() < .4);
-    const time = .75 - .42 * this.skill, lead = time, at = u => best.at(u + lead), start = g.posOf(i, g.t + lead);
+    const time = .75 - .42 * this.skill, lead = time, at = u => (best.aim || best.at)(u + lead), start = g.posOf(i, g.t + lead);
     const behind = best.shield > .5 && !heavy && (best.kind !== 'boss' || this.rand() < .4);
     let s;
     if (behind) {
@@ -1324,7 +1342,7 @@ export class Bot {
     if (!P.held || P.swapped) return false;
     const from = g.posOf(this.i);
     for (const q of g.targets(this.i)) {
-      const s = refine(from, P.dir, g.rules.bend, q.at, 6, .3);
+      const s = refine(from, P.dir, g.rules.bend, q.aim || q.at, 6, .3);
       if (s.dist < 1) {
         P.q = q;
         P.id = q.thing ? q.thing.id : undefined;
@@ -1349,7 +1367,8 @@ export class Bot {
     const lead = P.time * (P.heavy && P.held ? Math.max(g.rate, SLOW) : 1);
     const from = g.posOf(this.i, g.t + lead);
     if (!P.behind) {
-      const s = refine(from, P.dir, g.rules.bend, u => T.at(u + lead), 5, .2);
+      const at = T.aim || T.at;
+      const s = refine(from, P.dir, g.rules.bend, u => at(u + lead), 5, .2);
       if (s.dist < 1.5) P.dir = s.dir;
     }
     this.point(g, P, g.t + lead);

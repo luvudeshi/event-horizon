@@ -105,3 +105,21 @@ The dive begins by itself about 7 s after the card and never more than twice; th
 - S.vault's goal while bossHides(): .55. world.detail while the boss has a dive: .8.
 - scene.js mood(): while the boss has a dive: want = .2 during the fold (t < 1), 1 afterwards. wake is as now (it follows charge).
 - play.js drawMarks(): while the boss has a dive with t < 4.9 no mark on the boss; in the lunge mark it with 'Shoot it' instead of 'Charging'.
+
+## Corrections after the first look (these win over the text above)
+1. targets(): the boss's `at` is ALWAYS its true place, also while it hides; trace(), assist() and the collision must agree, or the aim line lies. The solver has trouble with a target exactly behind the hole, so the target may carry a second function `aim` (the place 1.6 beside the true one) while bossHides(); only Bot (choose, track, swap: use `(q.aim || q.at)` for solving) reads it.
+2. assist() for a target with `ease`: when the raw direction has no contact, do not use refine; instead try, in this order, the directions turned towards and away from the hole by k * rules.assist * ease * .5 for k = 1, -1, 2, -2 (turned in the plane of the direction and the hole, as the shield loop does with its e), and offer the first that has contact(…, T.at, T.rad * .95) at the cost Math.abs(k) * rules.assist * .45. Nothing else changes for other targets.
+3. A hit during the fold (before bossHides()) counts as an ordinary hit but does NOT end or move the dive: the dive goes on (unless the second form begins). A hit in the lunge ends it, as before.
+4. A hit that starts the second form keeps FORM_SAFE: safe = .6 and open = 3.6 apply only if the boss is still in form 0. If the second form begins from behind the hole, bossMove(2, 1.9) is called exactly once.
+5. nextAct(), act 0: remove the three thrown-away drifters (no dummy draws, no reset of ids). If a test relied on a seed, choose another seed or loosen that test honestly; never the duel tests.
+6. main.js: the call 'Shoot round the hole' may not be wiped by another call for 2 s (remember S.keepCall = S.t + 2 in case 'dive'; say() drops any other call while S.t < S.keepCall and the boss has a dive; 'You were hit' cannot fall in that time).
+7. boss.dive.struck may stay. Update the tests: the trace locks exactly when the raw shot really hits (sample 40 mouse positions while it hides: trace(0).lock equals whether contact() with bossAt within bossRad() happens before the trace ends); a hit in the fold leaves the dive running; after a hit that starts the second form safe is at least 2.
+
+## Second corrections: the light in the ribs (tried out in a scratch copy, these numbers won)
+1. shaders.js choir(), RunK block: head = exp(-b * b * 90.0); tail = b < 0.0 ? exp(2.2 * b) : 0.0; col += RunK * (g.a * g.a * vec3(1.0, 0.5, 0.13) * (0.8 * head + 0.6 * tail) * (0.4 + n.g) + col * 0.5 * head); (the old numbers turned whole pillars cream-white for a moment and hid the targets).
+2. main.js, case 'first': lightRun(..., 1.6, 1.9). world.run.r = .8 + 2.6 * (S.run.t / S.run.life) ** .9 (it started too late to be seen as one event with the hit).
+
+## Third corrections
+1. A hit in the fold must not leave the seraph untouchable while it hides: after such a hit (also when it changes phase 0 to 1) safe is at most .3 and guard is 0. Test: a normal hit, a heavy hit and a hit that begins phase 1, each in the fold: when bossHides() begins safe is at most .3, and targets(0) contains the boss from then until the lunge.
+2. test/skill.test.js must use its old seeds again, 500 + i, with no picked exceptions, and pass because of point 1. If it still does not pass, leave it failing and say so; never choose seeds to hide a failure. test/feather.test.js: go back to the old seeds as well if it then passes; if not, say exactly which assertion fails and why the change is honest.
+3. Remove S.dived (nothing reads it).

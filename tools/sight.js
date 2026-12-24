@@ -15,7 +15,7 @@ export function sight({ Game, Bot }, runs, skill = .5, hz = 60) {
         const p = T.at(0), q = project(cam, p), why = ['n'];
         if (!q || Math.abs(q[0]) > 1.62 || Math.abs(q[1]) > .93) why.push('edge');
         else if (q[1] > .6 && Math.abs(q[0]) < .3 || B === null && g.act === 2 && q[1] < -.8 && Math.abs(q[0]) < .4) why.push('words');
-        if (dot(p, cam.E) < -.97 * len(p) * cam.R) why.push('far');
+        if (!(T.kind === 'boss' && g.bossHides()) && dot(p, cam.E) < -.97 * len(p) * cam.R) why.push('far');
         if (B && q && T.kind !== 'boss' && T.kind !== 'feather' && Math.hypot(q[0] - B[0], q[1] - B[1]) < .3 && len(sub(p, cam.E)) > len(sub(g.bossAt(), cam.E))) why.push('eye');
         if (k % 120 === 0) { why.push('asked'); if (solve(g.posOf(0), g.rules.bend, T.at, k).dist > T.rad) why.push('shut'); }
         note(g.act + 1, T.kind, why);
