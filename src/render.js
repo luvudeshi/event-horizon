@@ -1,8 +1,18 @@
 import { TYPES } from './figures.js';
-import { VS, BAKE_SKY, BAKE_DISC, scene, DOWN, UP, STREAK, FINAL } from './shaders.js';
+import { VS, BAKE_SKY, BAKE_DISC, BAKE_GLASS, scene, DOWN, UP, STREAK, FINAL } from './shaders.js';
 
 const MAX = 12;
 const LEVELS = 6;
+const BAYS = 16, ROWS = 11, FAINT = 16;
+const LAT = [-.16, -.16, .19, -.55, -.69, -.69, -.69, -.94, -1.25, .63, 1.16];
+const OFF = [-.075, .075, 0, 0, -.1, 0, .1, 0, 0, 0, 0];
+const RANK = [0, 0, .12, .5, .35, .3, .35, .45, .8, .4, .75];
+const WINDOWS = Array.from({ length: BAYS }, (_, b) => Array.from({ length: ROWS }, (_, w) => {
+  const a = ((b + .5) / BAYS - .5) * 2 * Math.PI + OFF[w], c = Math.cos(LAT[w]);
+  const h = Math.abs(Math.sin((11 * b + w) * 78.233 + 1.7) * 43758.5453) % 1;
+  return { at: 16 * w + b, d: [Math.cos(a) * c, Math.sin(LAT[w]), Math.sin(a) * c],
+    rank: RANK[w], order: .75 * h + RANK[w], ph: 6.28 * h };
+})).flat().sort((a, b) => a.order - b.order);
 const GRADE = [[.03, .012, -.02], [.004, -.004, .03], [.035, -.012, -.012]];
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
 
@@ -86,14 +96,17 @@ export class Renderer {
       || !!gl.getExtension('EXT_color_buffer_half_float');
     const sky = program(gl, BAKE_SKY);
     const disc = program(gl, BAKE_DISC);
+    const wall = program(gl, BAKE_GLASS);
     this.scene = program(gl, scene([]));
     this.loud = program(gl, scene(['JETS']));
     this.last = program(gl, scene(['JETS', 'NOVA']));
+    this.twin = program(gl, scene(['TWIN']));
     this.down = program(gl, DOWN);
     this.up = program(gl, UP);
     this.streak = program(gl, STREAK);
     this.fin = program(gl, FINAL);
-    for (const q of [sky, disc, this.scene, this.loud, this.last, this.down, this.up, this.streak, this.fin]) {
+    for (const q of [sky, disc, wall, this.scene, this.loud, this.last, this.twin,
+      this.down, this.up, this.streak, this.fin]) {
       check(gl, q);
     }
     // Keep fullscreen passes independent of vertex state bound by other modules.
@@ -106,8 +119,10 @@ export class Renderer {
     gl.bindVertexArray(null);
     this.sets = new Map();
     this.bake(sky, disc);
+    this.build(wall);
     gl.deleteProgram(sky.p);
     gl.deleteProgram(disc.p);
+    gl.deleteProgram(wall.p);
     const t = this.target(4, 4);
     this.ready();
     gl.activeTexture(gl.TEXTURE1);
@@ -115,7 +130,7 @@ export class Renderer {
     gl.activeTexture(gl.TEXTURE0);
     gl.bindTexture(gl.TEXTURE_2D, this.gas);
     gl.viewport(0, 0, 4, 4);
-    for (const q of [this.scene, this.loud, this.last]) {
+    for (const q of [this.scene, this.loud, this.last, this.twin]) {
       gl.useProgram(q.p);
       gl.uniform1i(q.u('Sky'), 1);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
@@ -176,6 +191,94 @@ export class Renderer {
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.MIRRORED_REPEAT);
     gl.deleteFramebuffer(f);
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+  }
+
+  build(wall) {
+    const gl = this.gl, N = 2048, f = gl.createFramebuffer();
+    this.ready();
+    gl.bindFramebuffer(gl.FRAMEBUFFER, f);
+    this.panes = gl.createTexture();
+    gl.bindTexture(gl.TEXTURE_2D, this.panes);
+    gl.texStorage2D(gl.TEXTURE_2D, 12, gl.RGBA8, N, N);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, this.panes, 0);
+    gl.useProgram(wall.p);
+    gl.viewport(0, 0, N, N);
+    gl.uniform2f(wall.u('P'), 1 / N, 1 / N);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    gl.generateMipmap(gl.TEXTURE_2D);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    const aniso = gl.getExtension('EXT_texture_filter_anisotropic');
+    if (aniso) gl.texParameterf(gl.TEXTURE_2D, aniso.TEXTURE_MAX_ANISOTROPY_EXT, 4);
+    this.burnt = gl.createTexture();
+    gl.bindTexture(gl.TEXTURE_2D, this.burnt);
+    gl.texStorage2D(gl.TEXTURE_2D, 1, gl.R8, BAYS, ROWS);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    this.levels = null;
+    gl.deleteFramebuffer(f);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+  }
+
+  burn(T, world) {
+    const gl = this.gl, want = clamp(world.choir || 0, 0, 1);
+    const fresh = !this.levels || want < this.choir - .02;
+    if (fresh) {
+      this.levels = new Float32Array(BAYS * ROWS);
+      this.flare = new Float32Array(BAYS * ROWS);
+      this.bytes = new Uint8Array(BAYS * ROWS);
+      this.on = new Set();
+      this.burnT = T;
+    }
+    const dt = clamp(T - this.burnT, 0, .1);
+    this.burnT = T;
+    this.choir = want;
+    const n = FAINT + Math.round(want * (BAYS * ROWS - FAINT));
+    const spark = world.spark?.k > 0 ? world.spark : null;
+    if (this.on.size > n) {
+      const lit = [...this.on];
+      for (let i = lit.length - 1; i >= n; i--) this.on.delete(lit[i]);
+    }
+    while (this.on.size < n) {
+      let next = null;
+      if (spark && this.on.size >= FAINT) {
+        let score = Infinity;
+        for (const w of WINDOWS) {
+          if (this.on.has(w)) continue;
+          const d = Math.hypot(w.d[0] - spark.d[0], w.d[1] - spark.d[1], w.d[2] - spark.d[2]);
+          const k = d + .35 * w.rank;
+          if (k < score) { score = k; next = w; }
+        }
+      } else {
+        for (const w of WINDOWS) if (!this.on.has(w)) { next = w; break; }
+      }
+      if (!next) break;
+      this.on.add(next);
+      if (!fresh && spark) this.flare[next.at] = 1;
+    }
+    let i = 0;
+    for (const w of this.on) {
+      const goal = i++ < FAINT ? .16 + .84 * Math.min(1, 5 * want) : 1;
+      this.levels[w.at] += (goal - this.levels[w.at]) * (fresh ? 1 : 1 - Math.exp(-7 * dt));
+      this.flare[w.at] *= Math.exp(-2.2 * dt);
+    }
+    const blaze = clamp(world.blaze || 0, 0, 1);
+    for (const w of WINDOWS) {
+      const breathe = 1 + .06 * Math.sin(1.3 * T + w.ph)
+        + blaze * (.7 + .2 * Math.sin(7 * T + 3 * w.ph));
+      this.bytes[w.at] = Math.min(255,
+        127.5 * (.85 * this.levels[w.at] * breathe + .9 * this.flare[w.at]));
+    }
+    gl.activeTexture(gl.TEXTURE3);
+    gl.bindTexture(gl.TEXTURE_2D, this.burnt);
+    gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+    gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, BAYS, ROWS, gl.RED, gl.UNSIGNED_BYTE, this.bytes);
+    gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4);
+    gl.activeTexture(gl.TEXTURE0);
   }
 
   ready() {
@@ -283,6 +386,7 @@ export class Renderer {
     if (this.lost || gl.isContextLost()) return;
     this.ready();
     this.resize(...this.size(), world.detail);
+    this.burn(T, world);
     const tri = () => gl.drawArrays(gl.TRIANGLES, 0, 3);
     const f1 = (q, o) => {
       for (const key of Object.keys(o)) gl.uniform1f(q.u(key), o[key] || 0);
@@ -294,7 +398,7 @@ export class Renderer {
     const { main, mip, st } = this.tg;
 
     for (const v of views) {
-      const q = nova !== 0 ? this.last : world.jet > .001 ? this.loud : this.scene;
+      const q = world.twin ? this.twin : nova !== 0 ? this.last : world.jet > .001 ? this.loud : this.scene;
       const x = Math.round(v.x * main.w);
       const w = Math.round((v.x + v.w) * main.w) - x;
       const h = Math.round(v.h * main.h);
@@ -318,6 +422,13 @@ export class Renderer {
       gl.activeTexture(gl.TEXTURE0);
       gl.bindTexture(gl.TEXTURE_2D, this.gas);
       gl.uniform1i(q.u('Gas'), 0);
+      gl.activeTexture(gl.TEXTURE2);
+      gl.bindTexture(gl.TEXTURE_2D, this.panes);
+      gl.uniform1i(q.u('Panes'), 2);
+      gl.activeTexture(gl.TEXTURE3);
+      gl.bindTexture(gl.TEXTURE_2D, this.burnt);
+      gl.uniform1i(q.u('Burn'), 3);
+      gl.activeTexture(gl.TEXTURE0);
       gl.uniform2f(q.u('R'), w, h);
       gl.uniform2f(q.u('Off'), x, y);
       gl.uniform3fv(q.u('E'), v.cam.E);
@@ -339,15 +450,27 @@ export class Renderer {
         Lit: world.lit ?? 1,
         Quiet: world.quiet,
         Near: world.near,
-        Vault: world.vault ?? 1
+        Vault: world.vault ?? 1,
+        Big: world.big ?? 1,
+        Shaft: clamp(world.blaze || 0, 0, 1)
       });
+      const waves = world.waves || [], w0 = waves[0] || {}, w1 = waves[1] || {};
+      gl.uniform4f(q.u('Waves'), w0.r || 0, w0.k || 0, w1.r || 0, w1.k || 0);
+      const spark = world.spark;
+      if (spark?.k > 0) gl.uniform4f(q.u('Spark'), spark.d[0], spark.d[1], spark.d[2], spark.k);
+      else gl.uniform4f(q.u('Spark'), 0, 0, 0, 0);
+      if (world.twin) {
+        const twin = world.twin;
+        gl.uniform4f(q.u('Two'), twin.p[0], twin.p[1], twin.p[2], twin.m);
+        gl.uniform1f(q.u('Form'), clamp(twin.a ?? 1, 0, 1));
+      }
       let far = Math.max(15, Math.hypot(...v.cam.E) * 1.02,
         nova ? Math.min(32, nova * 30 + 2) : 0);
       for (const o of v.objs || []) far = Math.max(far, Math.hypot(...o.p) + o.r * 2.5);
       gl.uniform2f(q.u('Far'), far, Math.max(far, pl ? Math.hypot(...pl.p) + pl.r * 2.5 : 0));
       if (pl && pl.p) gl.uniform4f(q.u('PL'), pl.p[0], pl.p[1], pl.p[2], pl.r);
       else gl.uniform4f(q.u('PL'), 0, 0, 0, 0);
-      this.objects(q, v);
+      if (!world.twin) this.objects(q, v);
       tri();
       const L = v.lines;
       if (L) {
@@ -439,7 +562,7 @@ export class Renderer {
         Foc: e.focus,
         Cut: e.cut,
         Own: world.quiet,
-        Rays: ((e.rays ?? .1) + .13 * (world.jet || 0)) * k,
+        Rays: (e.rays ?? .1) + .3 * (world.blaze || 0) + .13 * (world.jet || 0),
         White: Math.max(e.flash || 0, boom)
       });
       tri();
