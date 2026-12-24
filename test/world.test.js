@@ -23,7 +23,7 @@ test('the next windows light where the kill was seen, and flare', () => {
   const r = make(); let t = run(r, 0, 1, { choir: .1 }); const old = new Set(lit(r)), d = [0, 0, 1];
   t = run(r, t, .2, { choir: .15, spark: { d, k: 1 } }); assert.ok(Math.max(...r.bytes) > 140, "brighter than any settled window (115)");
   run(r, t, 2, { choir: .15 }); const fresh = lit(r).filter(i => !old.has(i));
-  assert.equal(fresh.length, 9);
+  assert.equal(fresh.length, 8); // .05 of the 160 that are not lit from the start
   // direction (0,0,1) is a quarter turn on from the seam: bay 12 of 16
   for (const i of fresh) assert.ok(Math.abs(i % 16 + .5 - 12) < 3, `bay ${i % 16}`);
 });
