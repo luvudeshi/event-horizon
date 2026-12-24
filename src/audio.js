@@ -136,7 +136,7 @@ const CHANT = {
 };
 const HALO = [81, 81, 82, 79, 81, 81, 82, 81];
 const SERAPH_BASS = { 0: 0, 2: 0, 3: 12, 4: 0, 6: 0, 8: 0, 10: 0, 11: 12, 12: 0, 14: 7 };
-const BELL = [[.5, .22, 8], [1, .28, 6.5], [1.2, .22, 5.5], [1.5, .1, 4], [2.005, .28, 4.5], [2.52, .07, 2.4], [3.01, .12, 2.6], [4.17, .08, 1.6], [5.43, .05, 1], [6.8, .035, .6]];
+const BELL = [[.5, .22, 5.5], [1, .28, 4.8], [1.2, .22, 4.2], [1.5, .1, 3], [2.005, .28, 3.6], [2.52, .07, 1.9], [3.01, .12, 2.1], [4.17, .08, 1.3], [5.43, .05, .8], [6.8, .035, .5]];
 
 export class Sound {
   constructor() {
@@ -675,8 +675,9 @@ export class Sound {
   toll(t, m, { size = 1, major = false, pan = 0, vol = 1, crack = 0, stop = false } = {}) {
     const sounds = [];
     for (const [i, [k, v, d]] of BELL.entries()) {
+      if (i > 5 && this.voices > 36) break;
       const share = i === 2 && major ? 1.25 : k;
-      sounds.push(this.note({ t, bus: 'wet', f: hz(m) * share, uni: i === 1 || i === 4 ? 2 + 26 * crack : 0, det: crack * (i % 2 ? 38 : -31), a: .002 + .004 / k, d: d * size * (1 - .55 * crack), vol: v * vol, pan: pan + (i % 2 - .5) * .3, stop, must: i < 5 }));
+      sounds.push(this.note({ t, bus: 'wet', f: hz(m) * share, uni: i === 4 ? 2 + 26 * crack : 0, det: crack * (i % 2 ? 38 : -31), a: .002 + .004 / k, d: d * size * (1 - .55 * crack), vol: v * vol, pan: pan + (i % 2 - .5) * .3, stop, must: i < 5 }));
     }
     sounds.push(this.note({ t, bus: 'wet', type: 'noise', a: .001, d: .07, vol: .4 * vol, cut: 2600, ft: 'bandpass', q: .8, pan, must: true }));
     sounds.push(this.note({ t, f: 150, f1: 62, g: .06, a: .002, d: .22, vol: .34 * vol, must: true }));
@@ -842,11 +843,11 @@ export class Sound {
     if (n === 0 && bar % SONG[S].hold === 0) {
       sing(root + 12, long, .3 + .12 * enter(0, .3), -.35, 1);
       if (c > .15) sing(root + 19, long, .16 + .12 * enter(.15, .4), .35, 2);
-      if (c >= .35) {
+      if (c >= .35 && this.voices < 60) {
         sing(v[1], long, .14 + .12 * enter(.35, .6), -.6, 2);
         sing(v[2], long, .14 + .12 * enter(.35, .6), .6, 1);
       }
-      if (c > .8 && (S === 'play' || S === 'end')) sing(S === 'play' ? HALO[bar % 8] : v[3] + 12, long, .13 * enter(.7, 1), .15, 2, .7);
+      if (c > .8 && this.voices < 50 && (S === 'play' || S === 'end')) sing(S === 'play' ? HALO[bar % 8] : v[3] + 12, long, .13 * enter(.7, 1), .15, 2, .7);
     }
     if (c > .5) {
       const tune = S === 'quasar' || S === 'end' || S === 'title' ? TUNE[S] : CHANT[S];
@@ -1301,8 +1302,8 @@ const FX = {
     this.note({ t: t + .02, bus: 'wet', type: 'noise', a: .08, d: .55, vol: .14, cut: 500, cut1: 5200, ft: 'bandpass', q: 1.4, pan: -pan });
     if (left !== 0) return;
     this.boom(t, .4, pan);
-    for (let i = 0; i < 9; i++) this.note({ t: t + .03 + .5 * (i / 9) ** 1.6, bus: 'wet', type: 'square', f: 310 + 47 * (i % 3), a: .001, d: .05, vol: .09 * (1 - i / 10), cut: 2400, ft: 'bandpass', q: 3, pan });
-    this.strum(t + .1, 6, 74, .05, { d: .8, vol: .1 });
+    for (let i = 0; i < 6; i++) this.note({ t: t + .03 + .5 * (i / 6) ** 1.6, bus: 'wet', type: 'square', f: 310 + 47 * (i % 3), a: .001, d: .05, vol: .1 * (1 - i / 7), cut: 2400, ft: 'bandpass', q: 3, pan });
+    this.strum(t + .1, 4, 74, .06, { d: .7, vol: .11 });
   },
 
   bossform(e, t, pan) {
@@ -1343,7 +1344,7 @@ const FX = {
       this.pair = null;
       const T = t + (early ? .16 : 0);
       this.boom(T, .8);
-      const ring = this.toll(T, 50, { size: 1.3, major: true, vol: 1, stop: true });
+      const ring = this.toll(T, 50, { size: 1.9, major: true, vol: 1, stop: true });
       ring.push(this.note({ t: T, bus: 'wet', f: hz(26), a: .01, d: 7, vol: .3, stop: true, must: true }));
       for (const [i, m] of [50, 57, 62, 66, 69, 74, 78].entries()) ring.push(this.note({ t: T + .1 + i * .03, bus: 'choir', type: 'sawtooth', f: hz(m), uni: 8 + i, a: .4, h: 1.1, d: 2.2, vol: .5, pan: (i / 6 - .5) * 1.4, sing: 1 + i % 2, stop: true, must: true }));
       this.ring = { cut: x => { for (const part of ring) part?.cut(x); } };
