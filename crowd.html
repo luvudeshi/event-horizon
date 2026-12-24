@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Event Horizon: crowd screen</title>
+  <link rel="icon" href="icon.svg">
+  <style>
+    html, body { margin: 0; height: 100%; overflow: hidden; background: #000; cursor: none; }
+    canvas { position: fixed; inset: 0; width: 100%; height: 100%; }
+    #said { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+    #fail { position: fixed; inset: auto 24px 24px; color: #f4e8d2; font: 22px/1.4 Georgia,serif; }
+  </style>
+</head>
+<body class="crowd">
+  <canvas id="gl"></canvas>
+  <canvas id="ov"></canvas>
+  <div id="said" aria-live="polite"></div>
+  <div id="fail" role="alert"></div>
+  <script type="module" src="src/crowd.js"></script>
+</body>
+</html>

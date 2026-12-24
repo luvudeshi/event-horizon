@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Event Horizon</title>
+  <meta name="description" content="The only shooter where light lies to you.">
+  <meta name="theme-color" content="#000">
+  <link rel="stylesheet" href="style.css">
+  <link rel="icon" href="icon.svg">
+</head>
+<body data-phase="title">
+  <canvas id="gl" aria-hidden="true"></canvas>
+  <canvas id="ov" aria-hidden="true"></canvas>
+  <!--page Every word a player sees is cut in glass on the canvases; these are the same words and controls for hands, keyboards and screen readers. -->
+  <section id="title">
+    <h1 class="unseen">Event Horizon</h1>
+    <p class="unseen">The only shooter where light lies to you.</p>
+    <button id="solo">Play</button>
+    <button id="duel">Two players</button>
+  </section>
+  <section id="card" class="unseen" aria-live="polite">
+    <h2></h2>
+    <p></p>
+  </section>
+  <section id="end">
+    <h2 id="eh" class="unseen"></h2>
+    <div id="big" class="unseen"></div>
+    <dl id="stats" class="unseen"></dl>
+    <form id="who">
+      <label for="ini" class="unseen">Your initials, three letters or figures</label>
+      <input id="ini" maxlength="3" autocomplete="off" autocapitalize="characters" enterkeyhint="done" spellcheck="false" disabled>
+    </form>
+    <button id="again">Next player</button>
+    <button id="pic">Save picture</button>
+  </section>
+  <aside id="board" class="unseen">
+    <h3>Today</h3>
+    <ol></ol>
+  </aside>
+  <footer id="keys" class="unseen">F full screen, C crowd screen, M sound on or off, Escape back to the start</footer>
+  <!--/page-->
+  <div id="fail" role="alert"></div>
+  <script type="module" src="src/main.js"></script>
+</body>
+</html>
