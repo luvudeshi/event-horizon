@@ -82,3 +82,27 @@ The list is built in this order.
 **3. Players**, when g.mode is 'duel' or viewer < 0: for each player i of g.players other than viewer push `{ type: 'player', p: g.posOf(i), r: 1.15, c: COL.player1 when i is not 0 else COL.player0, f: 0, a: player.hurt, pp }`, no `open` key. Here pp is the crowd's pp when viewer < 0, else a fresh g.posOf(viewer).
 
 Return the first 12 entries.
+
+# The second version
+
+Written by Claude Code. **Where this part differs from the part above, it wins.** The module now has two more exports, `facing` and `squeeze`, and also imports `cross`, `dot`, `mul`, `seenDir`.
+
+**Tables.** COL gets, after boss: bell [1, .52, .14], bead [1, .08, .2], feather [.2, .3, 1]. Drawn sizes: boss 2.3 (was 1.95), `bare` 2.75 (the boss's second form), bell 1.3, bead .7, feather .95.
+
+**facing(E, p)**: the unit vector a thing at p must look along so that its light, bent on the way, reaches the eye at E face-on. It is the reverse of the way the light ray travels when it arrives at p.
+1. R = |E|, r = |p|, straight = unit(E - p). Return straight if r < 1.05 or R < 1.05.
+2. d = seenDir({ E, R, S: [1, 0, 0] }, p); none: straight. n = E/R. away = d·n. side = d - n·away, l = |side|; l < 1e-5: straight. e = side/l.
+3. The ray stays in the plane of n and e. goal = atan2(p·e, p·n). h2 = (R·l)². x = R, y = 0, vx = away, vy = l. Up to 600 steps, and none if goal <= 0: q = |(x, y)|; h = q·.02 limited to .01 … .3; k = -.75·h2/q⁵·h; v += (x, y)·k; (x, y) += v·h; w = |(x, y)|; k2 = -.75·h2/w⁵·h; v += (x, y)·k2. psi = atan2(y, x). If w < 1 or w > 60 return straight. Stop when psi >= goal or psi < -.01.
+4. Return unit(n·(-vx) + e·(-vy)).
+
+**squeeze(E, p, face)**: how much narrower than tall the hole makes a thing look there; 1 = not at all, 1.7 at most. away = -p/|p|; side = away - face·(away·face); |side| < .05: return 1. a = unit(side), b = cross(face, a). size(v) = the length of seenDir(eye, p + .5v) - seenDir(eye, p - .5v) with the same eye object as above, 0 if either is missing. x = size(a), y = size(b). If both > 1e-4: .92·y/x limited to 1..1.7, else 1.
+
+**mood(g)**: seat = g.posOf(0), p = g.bossAt(). A record also has form (1 if B.form, else 0), face = facing(seat, p), wide = squeeze(seat, p, face). In step 5 record.hp = B.hp always, also when it rose (the second form has new hit points); wound = 1 only when it fell. Before step 9: face = facing(seat, p) now; record.face = unit(record.face + (face - record.face)·(1 - e^(-9dt))); record.wide = ease(record.wide, squeeze(seat, p, face), dt, 6). After step 10: record.form goes to 1 at the rate dt/1.5 while B.form is truthy, else down at the rate dt, limited to 0..1.
+
+**objects: the boss.** p = g.bossAt(), age = cardAge(g). While the view flies to it, it looks back along the line of flight: near = 0 when calm() or age >= ENTER, else ramp(age/.6)·(1 - ramp((age - 1.38)/.64)). line = unit(pp - p). For the crowd (viewer < 0) face = line and wide = 1; else face = unit(m.face·(1 - near) + line·near) and wide = 1 + (m.wide - 1)·(1 - near). size = 2.3·(.8 + .2·ramp((|p| - 3.9)/3)). The entry: type 'boss', p, r = (size + (2.75 - size)·ramp(m.form))·wide, c and f and a as before, open = 3 + m.form if m.form > 0, else 1.1w + .5·k·ramp((w - .35)/.6); then form = m.form, face, wide, dir = face·wide (the shader reads the width from its length), pp.
+
+**Feathers**, after the boss and before the things: every b of g.bolts (which may be missing) with b.feather and not b.dead: { type 'feather', p: b.p, r: .95, c: COL.feather, f: 0, a: 0, open: 0, dir: unit(b.v), pp }.
+
+**Things.** When the type drawn is 'drifter': a = ((q.id or 0) mod 4)/3, which window it has. Else 'bell': a = 1 if q.flash, else e^(-1.7·(q.rung ?? 9)); open = 1 - (q.hits ?? 3)/3 limited to 0..1. A 'bead' needs nothing more. The others as before.
+
+**At most twelve.** If there are more than 12 entries, those with f = 0 come first, then the others, each group in its old order; then the first 12.
