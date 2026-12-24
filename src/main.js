@@ -764,6 +764,7 @@ function fight(dt) {
         if (S.back) v.cam = flyBack(S.back, v.cam, S.back.k);
         if (S.close && !still) v.cam = dive(v.cam, S.close.k);
       }
+      for (const o of v.objs) if (o.type === 'feather') o.r = Math.min(o.r, .15 * len(sub(o.p, v.cam.E)));
       if (!duel && live && g.card > 0 && g.act < 2) {
         const b = decks[0].box(v.asp), grown = Math.max(.001, s01(.45, 0, g.card));
         if (b) for (const o of v.objs) {
