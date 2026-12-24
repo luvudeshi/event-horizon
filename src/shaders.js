@@ -825,15 +825,16 @@ vec4 disc(vec3 x, vec3 d, vec2 f) {
 `;
 
 const SKY = `
+vec3 tintA, tintB, tintC, tintW;
 vec3 tint(vec3 q) {
-  vec3 A = pal3(vec3(0.02, 0.10, 1.0), vec3(0.25, 0.035, 1.0), vec3(0.75, 0.006, 0.02));
-  vec3 B = pal3(vec3(0.62, 0.012, 0.045), vec3(0.0, 0.31, 0.19), vec3(0.20, 0.004, 0.035));
-  vec3 C = pal3(vec3(0.88, 0.45, 0.10), vec3(0.80, 0.48, 0.22), vec3(0.88, 0.28, 0.035));
-  vec3 W = pal3(vec3(0.95, 0.80, 0.62), vec3(0.85, 0.80, 0.78), vec3(1.0, 0.62, 0.40));
   float l = min(q.r, min(q.g, q.b));
-  return A * (q.r - l) + B * (q.g - l) + C * (q.b - l) + W * l;
+  return tintA * (q.r - l) + tintB * (q.g - l) + tintC * (q.b - l) + tintW * l;
 }
 vec3 choir(vec3 d, vec3 dx, vec3 dy, float fp, vec4 n, out float dark) {
+  tintA = pal3(vec3(0.02, 0.10, 1.0), vec3(0.25, 0.035, 1.0), vec3(0.75, 0.006, 0.02));
+  tintB = pal3(vec3(0.62, 0.012, 0.045), vec3(0.0, 0.31, 0.19), vec3(0.20, 0.004, 0.035));
+  tintC = pal3(vec3(0.88, 0.45, 0.10), vec3(0.80, 0.48, 0.22), vec3(0.88, 0.28, 0.035));
+  tintW = pal3(vec3(0.95, 0.80, 0.62), vec3(0.85, 0.80, 0.78), vec3(1.0, 0.62, 0.40));
   float hz = max(d.x * d.x + d.z * d.z, 1e-5);
   float sh = sqrt(hz);
   float t = (atan(d.z, d.x) / TAU + 0.5) * 16.0;
@@ -865,7 +866,8 @@ vec3 choir(vec3 d, vec3 dx, vec3 dy, float fp, vec4 n, out float dark) {
   float day = 0.72 + 0.7 * n.g + 0.5 * n.r + 0.12 * smoothstep(-0.9, 0.6, y);
   float amp = mix(0.74, 0.46, Quiet);
   vec3 col = tint(g.rgb) * (0.030 + on * amp * day);
-  vec3 spill = tint(textureLod(Panes, uv, 6.0).rgb) * on;
+  vec3 spill = vec3(0.0);
+  if (on > 0.02) spill = tint(textureLod(Panes, uv, 6.0).rgb) * on;
   col += g.a * (vec3(1.0, 0.74, 0.5) * (0.020 + 0.02 * n.r)
     + spill * 0.55 * amp + vec3(1.0, 0.6, 0.3) * 0.015 * Shaft);
   col += spill * 0.05 * amp;
@@ -1538,6 +1540,7 @@ void main() {
     gr = lampRing(rp, min(fw * 0.7, 0.2), light);
     gr.rgb = drain(gr.rgb) * gr.a;
   }
+  float shade = mix(1.0, mix(0.40, 1.0, smoothstep(4.0, 9.5, bb)), Quiet);
   float ring = 0.0;
   float trR = 1.0;
   if (E3 > 0.0) {
@@ -1583,6 +1586,7 @@ void main() {
       vec3 e = normalize(SPACE(dn));
       vec3 m = (SPACE(nm) - Ln * dot(OP[k].xyz, Ln)) / OP[k].w;
       m -= e * dot(m, e);
+      shade = min(shade, 0.14 + 0.86 * smoothstep(1.0, OA[k].z, length(m)));
       vec2 hp = PLANE(OP[k].xyz) + nm;
       float ghost = OA[k].x > 6.5 ? 0.0 : smoothstep(0.0, 0.2, -hp.y / length(hp));
       thing(k, m, e, min(0.35, pxa * bs / OP[k].w * 0.9), ghost, c, tr);
@@ -1607,13 +1611,6 @@ void main() {
       vec3(1.0, 0.34, 0.1)), vec3(1.0, 0.9, 0.7), Heat * 0.8 + 0.2 * Jet))
       * (0.35 + 0.65 * Lit) * (0.9 + 0.9 * Heat) * pow(1.0 + 0.55 * Ln.y, 2.0);
   }
-  float shade = mix(1.0, mix(0.40, 1.0, smoothstep(4.0, 9.5, bb)), Quiet);
-  ${slots((j) => `if (s${j} < 1e8) {
-    vec4 O${j} = OP[i${j}];
-    float off${j} = dot(O${j}.xyz, Ln);
-    shade = min(shade, 0.14 + 0.86 * smoothstep(1.0, OA[i${j}].z,
-      sqrt(dot(m${j}, m${j}) + off${j} * off${j}) / O${j}.w));
-  }`)}
   if (!fell && tr > 0.01 && Near <= 0.0) c += tr * shade * drain(sky(d, ddx, ddy, fp, wave));
   c += shine;
   float open = fell ? 0.0 : max(tr, 0.2);
