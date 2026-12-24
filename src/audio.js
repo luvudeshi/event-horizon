@@ -3,6 +3,8 @@ const S16 = 60 / BPM / 4;
 const AHEAD = .16;
 const MAX_VOICES = 90;
 const CEILING = .89;
+const VOICE = .8;
+const MERGE = 4.6;
 
 const hz = m => 440 * 2 ** ((m - 69) / 12);
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
@@ -58,6 +60,23 @@ const SONG = {
       [36, [58, 62, 65, 67]],
     ],
   },
+  seraph: {
+    hold: 1,
+    ch: [
+      [38, [57, 62, 65, 69]],
+      [34, [58, 62, 65, 70]],
+      [31, [58, 62, 67, 70]],
+      [33, [57, 61, 64, 69]],
+      [41, [57, 62, 65, 69]],
+      [39, [58, 63, 67, 70]],
+      [34, [58, 62, 67, 70]],
+      [33, [57, 61, 64, 67]],
+    ],
+  },
+  fall: {
+    hold: 1,
+    ch: [[38, [57, 62, 66, 69]]],
+  },
 };
 
 const TUNE = {
@@ -85,10 +104,39 @@ const TUNE = {
     2: [[0, 74, 6], [6, 77, 6], [12, 81, 4]],
     3: [[0, 79, 14]],
   },
+  seraph: {
+    0: [[0, 74, 3], [3, 76, 3], [6, 77, 2], [8, 81, 8]],
+    1: [[0, 82, 6], [6, 81, 2], [8, 77, 8]],
+    2: [[0, 79, 6], [6, 77, 2], [8, 74, 4], [12, 79, 4]],
+    3: [[0, 76, 8], [8, 73, 8]],
+    4: [[0, 74, 3], [3, 76, 3], [6, 77, 2], [8, 81, 4], [12, 84, 4]],
+    5: [[0, 82, 6], [6, 79, 2], [8, 75, 8]],
+    6: [[0, 82, 3], [3, 81, 3], [6, 79, 2], [8, 77, 4], [12, 74, 4]],
+    7: [[0, 73, 4], [4, 76, 4], [8, 81, 8]],
+  },
 };
 
 const ARP = [0, 2, 4, 1, 3, 5, 2, 6, 4, 1, 5, 3, 7, 4, 2, 5];
 const BOSS_BASS = { 0: 0, 2: 0, 3: 0, 6: 1, 8: 0, 10: 0, 11: 6, 14: 5 };
+const CHANT = {
+  play: {
+    0: [[0, 69, 12], [12, 72, 4]],
+    1: [[0, 74, 16]],
+    2: [[0, 70, 8], [8, 74, 8]],
+    3: [[0, 76, 12], [12, 74, 4]],
+    4: [[0, 77, 16]],
+    5: [[0, 74, 8], [8, 77, 8]],
+    6: [[0, 79, 12], [12, 77, 4]],
+    7: [[0, 76, 16]],
+  },
+  boss: {
+    0: [[0, 74, 6], [6, 75, 10]],
+    1: [[0, 79, 6], [6, 75, 10]],
+  },
+};
+const HALO = [81, 81, 82, 79, 81, 81, 82, 81];
+const SERAPH_BASS = { 0: 0, 2: 0, 3: 12, 4: 0, 6: 0, 8: 0, 10: 0, 11: 12, 12: 0, 14: 7 };
+const BELL = [[.5, .22, 8], [1, .28, 6.5], [1.2, .22, 5.5], [1.5, .1, 4], [2.005, .28, 4.5], [2.52, .07, 2.4], [3.01, .12, 2.6], [4.17, .08, 1.6], [5.43, .05, 1], [6.8, .035, .6]];
 
 export class Sound {
   constructor() {
@@ -302,6 +350,43 @@ export class Sound {
     this.mix();
   }
 
+  stalls() {
+    if (this.bus.choir) return;
+    const st = n => {
+      n.channelCount = 2;
+      n.channelCountMode = 'explicit';
+      return n;
+    };
+    const gain = (v, ...to) => {
+      const n = st(this.c.createGain());
+      n.gain.value = v;
+      for (const x of to) n.connect(x);
+      return n;
+    };
+    const mouth = gain(1, this.lid, gain(.5, this.hall));
+    this.bus.choir = gain(0);
+    this.vowel = [];
+    for (const [type, frequency, q, v] of [['lowpass', 420, .7, .34], ['bandpass', 320, 4, 1], ['bandpass', 800, 6, .75], ['bandpass', 2400, 8, .42]]) {
+      const b = st(this.c.createBiquadFilter());
+      b.type = type;
+      b.frequency.value = frequency;
+      b.Q.value = q;
+      this.bus.choir.connect(b);
+      b.connect(gain(v * VOICE, mouth));
+      this.vowel.push(b);
+    }
+    this.breath = [];
+    for (const [frequency, cents] of [[4.9, 13], [5.6, 10]]) {
+      const o = this.c.createOscillator();
+      o.type = 'sine';
+      o.frequency.value = frequency;
+      const g = gain(cents);
+      o.connect(g);
+      o.start();
+      this.breath.push(g);
+    }
+  }
+
   now() {
     return this.c.currentTime + .005;
   }
@@ -312,7 +397,7 @@ export class Sound {
     param.setTargetAtTime(v, this.c.currentTime, tau);
   }
 
-  note({ t = this.now(), bus = 'fx', type = 'sine', f = 440, f1 = f, a = .003, h = 0, d = .2, vol = .2, g = a + h + d, cut = 0, cut1 = cut, cg = a + h + d, q = .7, ft = 'lowpass', pan = 0, uni = 0, det = 0, vib = 0, warp = false, stop = false, must = false } = {}) {
+  note({ t = this.now(), bus = 'fx', type = 'sine', f = 440, f1 = f, a = .003, h = 0, d = .2, vol = .2, g = a + h + d, cut = 0, cut1 = cut, cg = a + h + d, q = .7, ft = 'lowpass', pan = 0, uni = 0, det = 0, vib = 0, warp = false, stop = false, must = false, sing = 0 } = {}) {
     if (this.voices > MAX_VOICES * (must ? 1.5 : 1)) return null;
     t = Math.max(t, this.now());
     const end = t + a + h + d + .006;
@@ -334,6 +419,7 @@ export class Sound {
         source.frequency.setValueAtTime(Math.max(12, f), t);
         if (f1 !== f) source.frequency.exponentialRampToValueAtTime(Math.max(12, f1), t + g);
         if (warp) this.warp.connect(source.detune);
+        if (sing) this.breath[sing - 1].connect(source.detune);
         source.start(t);
         sources.push(source);
       }
@@ -399,6 +485,7 @@ export class Sound {
     this.voices += 1;
     this.hold(sources[0], end, () => {
       if (warp) for (const source of sources) this.warp.disconnect(source.detune);
+      if (sing && type !== 'noise') for (const source of sources) this.breath[sing - 1].disconnect(source.detune);
       for (const node of own) node.disconnect();
       this.nodes -= own.length;
       this.voices -= 1;
@@ -442,23 +529,37 @@ export class Sound {
 
   mood(m) {
     for (const k of ['heat', 'quasar', 'focus', 'act']) this.m[k] = Math.max(0, num(+m[k]));
+    this.m.choir = clamp(num(+m.choir), 0, 1);
+    this.m.fall = m.fall === undefined ? undefined : Number.isFinite(m.fall) ? m.fall : null;
     if (SONG[m.scene] || m.scene === 'cine') this.m.scene = m.scene;
+    if (this.m.scene !== 'boss' && this.m.scene !== 'cine') {
+      this.form = 0;
+      if (this.m.scene !== 'play') this.fell = false;
+    }
     if (m.cam && m.cam.S) {
       this.ear = m.cam.S;
       this.exact = true;
     }
     if (this.c) {
+      if (this.m.choir > 0) this.stalls();
       this.mix();
       this.tick();
     }
   }
 
   get slow() {
+    if (this.falling) return 0;
     return this.m.scene === 'cine' ? 1 : clamp(this.m.focus, 0, 1);
   }
 
+  get falling() {
+    return this.fell === true || Number.isFinite(this.m.fall);
+  }
+
   get want() {
+    if (this.falling) return 'fall';
     if (this.m.scene === 'cine') return this.sect || 'play';
+    if (this.m.scene === 'boss' && this.form) return 'seraph';
     if (this.m.scene === 'play' && this.m.quasar > 0) return 'quasar';
     return this.m.scene;
   }
@@ -466,30 +567,39 @@ export class Sound {
   get drive() {
     const h = clamp(this.m.heat, 0, 1);
     const s = this.m.scene === 'cine' ? this.sect : this.m.scene;
-    if (s === 'boss') return .6 + .4 * h;
+    if (s === 'boss' || s === 'seraph') return .6 + .4 * h;
     if (s === 'play' || s === 'quasar') return clamp(.12 + .1 * Math.min(this.m.act, 2) + .85 * h, 0, 1);
     return 0;
   }
 
   mix() {
-    const S = this.sect || this.want;
+    const S = this.falling ? 'fall' : this.sect || this.want;
     const I = this.drive;
     const s = this.slow;
     const ramp = (a, b) => clamp((I - a) / (b - a), 0, 1);
     let levels;
-    if (S === 'title') levels = [.3, .8, 0, .16, 0, .5];
+    if (S === 'fall') levels = [0, 0, 0, 0, 0, 0];
+    else if (S === 'title') levels = [.3, .8, 0, .16, 0, .5];
     else if (S === 'end') levels = [.1, .95, .5, .5, 0, .62];
     else if (S === 'quasar') levels = [.1, .6, .8, .62, 1, .82];
-    else if (S === 'boss') levels = [.3, .55, .95, .3 + .3 * I, .95, .8];
+    else if (S === 'boss' || S === 'seraph') levels = [.3, .55, .95, .3 + .3 * I, .95, .8];
     else levels = [.28 - .14 * I, .72 + .1 * I, .5 + .25 * ramp(.1, .6), .14 + .8 * ramp(.2, .75), .55 + .4 * ramp(.1, .6), .5];
     const names = ['drone', 'pad', 'bass', 'arp', 'drum', 'lead'];
     const thin = [1.2, 1, .55, .7, .5, .7];
+    const shares = [.4, .4, .05, .15, .05, .12];
     for (let i = 0; i < names.length; i++) {
       const name = names[i];
-      this.to(name, this.bus[name].gain, levels[i] * (1 + (thin[i] - 1) * s), s > .5 ? .06 : .18);
+      const choir = this.bus.choir && S !== 'fall' ? S === 'seraph' ? 1 : num(this.m.choir) : 0;
+      this.to(name, this.bus[name].gain, levels[i] * (1 - shares[i] * choir) * (S === 'seraph' ? .86 : 1) * (1 + (thin[i] - 1) * s), s > .5 ? .06 : .18);
     }
     const open = S === 'title' ? 5200 : S === 'end' ? 7500 : 5000 + 11000 * I;
     this.to('lid', this.lid.frequency, open * (620 / open) ** s, .07);
+    if (this.bus.choir) {
+      const choir = S === 'seraph' || S === 'fall' ? 1 : num(this.m.choir);
+      const wide = choir ** 2 * (3 - 2 * choir);
+      this.to('choir', this.bus.choir.gain, .45 + .55 * choir, .3);
+      for (const [i, a, b] of [[1, 330, 720], [2, 780, 1180], [3, 2350, 2800]]) this.to(`vowel${i}`, this.vowel[i].frequency, a + (b - a) * wide, .4);
+    }
     this.to('warp', this.warp.offset, s > .5 ? -1200 : 0, .11);
     if (this.m.scene !== 'cine' && this.wasCine) {
       if (this.rush) this.rush.cut(.04);
@@ -552,6 +662,88 @@ export class Sound {
     return hz(96);
   }
 
+  major(ch = this.chord()) {
+    return ch[1].some(m => ((m - ch[0] + 12) % 12) === 4);
+  }
+
+  climb(last, ch = this.chord()) {
+    const pc = new Set([ch[0], ...ch[1]].map(m => ((m % 12) + 12) % 12));
+    for (let m = last + 1; m < 128; m++) if (pc.has(((m % 12) + 12) % 12)) return m;
+    return last;
+  }
+
+  toll(t, m, { size = 1, major = false, pan = 0, vol = 1, crack = 0, stop = false } = {}) {
+    const sounds = [];
+    for (const [i, [k, v, d]] of BELL.entries()) {
+      const share = i === 2 && major ? 1.25 : k;
+      sounds.push(this.note({ t, bus: 'wet', f: hz(m) * share, uni: i === 1 || i === 4 ? 2 + 26 * crack : 0, det: crack * (i % 2 ? 38 : -31), a: .002 + .004 / k, d: d * size * (1 - .55 * crack), vol: v * vol, pan: pan + (i % 2 - .5) * .3, stop, must: i < 5 }));
+    }
+    sounds.push(this.note({ t, bus: 'wet', type: 'noise', a: .001, d: .07, vol: .4 * vol, cut: 2600, ft: 'bandpass', q: .8, pan, must: true }));
+    sounds.push(this.note({ t, f: 150, f1: 62, g: .06, a: .002, d: .22, vol: .34 * vol, must: true }));
+    return sounds;
+  }
+
+  chirp(t, T) {
+    const end = t + T + .02;
+    const K = 30;
+    const at = k => T * (1 - (1 - k / K) ** 2.6);
+    const pitch = x => (T / Math.max(.012, T - x)) ** .375;
+    const top = pitch(T);
+    const own = [];
+    const sources = [];
+    const envelopes = [];
+    for (const side of [-1, 1]) {
+      const g = this.c.createGain();
+      own.push(g);
+      const p = this.c.createStereoPanner();
+      own.push(p);
+      envelopes.push(g);
+      g.gain.setValueAtTime(0, 0);
+      g.gain.setValueAtTime(0, t);
+      for (let k = 1; k <= K; k++) g.gain.linearRampToValueAtTime(.5 * (pitch(at(k)) / top) ** .8 * Math.min(1, at(k) / .5), t + at(k));
+      g.gain.linearRampToValueAtTime(0, end);
+      p.pan.setValueAtTime(0, 0);
+      const J = Math.round(6 * T);
+      for (let j = 0; j <= J; j++) p.pan.linearRampToValueAtTime(side * (j % 2 ? .85 : -.85), t + T * (1 - (1 - j / J) ** 1.6));
+      const voices = side < 0 ? [['triangle', 52, 1], ['sine', 104, .7]] : [['triangle', 52.7, 1], ['sine', 156.6, .45]];
+      for (const [type, f, v] of voices) {
+        const o = this.c.createOscillator();
+        own.push(o);
+        const vg = this.c.createGain();
+        own.push(vg);
+        o.type = type;
+        vg.gain.value = v;
+        o.frequency.setValueAtTime(f, t);
+        for (let k = 1; k <= K; k++) o.frequency.exponentialRampToValueAtTime(f * pitch(at(k)), t + at(k));
+        o.connect(vg);
+        vg.connect(g);
+        o.start(t);
+        o.stop(end + .002);
+        sources.push(o);
+      }
+      g.connect(p);
+      p.connect(this.bus.fx);
+    }
+    this.nodes += own.length;
+    this.voices += 2;
+    this.hold(sources[0], end, () => {
+      for (const node of own) node.disconnect();
+      this.nodes -= own.length;
+      this.voices -= 2;
+    });
+    return {
+      cut: (tau = .02) => {
+        const T0 = this.c.currentTime;
+        if (T0 > end) return;
+        for (const g of envelopes) {
+          g.gain.cancelScheduledValues(T0);
+          g.gain.setTargetAtTime(0, T0, tau);
+        }
+        for (const source of sources) source.stop(T0 + 8 * tau);
+      },
+    };
+  }
+
   step(t) {
     const s = this.slow > .5;
     const W = this.want;
@@ -566,7 +758,9 @@ export class Sound {
       this.mix();
     }
     this.drop = 0;
-    const S = this.sect || 'title';
+    const S = this.falling ? 'fall' : this.sect || 'title';
+    if (S === 'fall') return;
+    const C0 = !this.bus.choir ? 0 : S === 'seraph' ? Math.max(.9, num(this.m.choir)) : num(this.m.choir);
     const song = SONG[S];
     const n = this.n;
     const bar = this.bar;
@@ -582,14 +776,20 @@ export class Sound {
     }
     if (n === 0 && bar % song.hold === 0) {
       const dur = L * 16 * song.hold;
-      const C = S === 'title' ? 1100 : S === 'end' ? 1700 : S === 'boss' ? 1500 : S === 'quasar' ? 3400 : 1100 + 1700 * I;
-      for (let i = 0; i < P; i++) this.note({ t, bus: 'pad', type: 'sawtooth', f: hz(v[i]), uni: 7 + i, a: dur * .22, h: dur * .62, d: dur * .5, vol: .15, cut: C * .6, cut1: C, cg: dur * .5, pan: (i / (P - 1) - .5) * 1.3, warp: true });
+      const C = S === 'title' ? 1100 : S === 'end' ? 1700 : S === 'boss' || S === 'seraph' ? 1500 : S === 'quasar' ? 3400 : 1100 + 1700 * I;
+      for (let i = 0; i < P; i++) {
+        if (C0 >= .35 && i !== 0 && i !== P - 1) continue;
+        this.note({ t, bus: 'pad', type: 'sawtooth', f: hz(v[i]), uni: 7 + i, a: dur * .22, h: dur * .62, d: dur * .5, vol: .15, cut: C * .6, cut1: C, cg: dur * .5, pan: (i / (P - 1) - .5) * 1.3, warp: true });
+      }
     }
+    if (C0 > .03) this.choir(t, n, bar, S, ch, C0, L);
     const bass = (m, len, vol = .24, cut = 500 + 1900 * I) => this.note({ t, bus: 'bass', type: 'sawtooth', f: hz(m), uni: 5, a: .006, h: L * len * .5, d: L * len * .55, vol, cut, cut1: 130, cg: L * len, q: 3 });
     if (S === 'end') {
       if (n === 0) bass(root, 14, .3, 420);
     } else if (S === 'boss') {
       if (BOSS_BASS[n] !== undefined && !(s && n % 4 !== 0)) bass(root + BOSS_BASS[n], n % 4 ? 1.6 : 2, .25, 2100);
+    } else if (S === 'seraph') {
+      if (SERAPH_BASS[n] !== undefined && !(s && n % 4 !== 0)) bass(root + SERAPH_BASS[n], n % 4 ? 1.3 : 1.8, .23, 2300);
     } else if (S === 'play' || S === 'quasar') {
       const busy = I > .45 || S === 'quasar';
       const plays = s ? n % 8 === 0 : busy ? n % 4 !== 0 : n % 2 === 0;
@@ -608,12 +808,17 @@ export class Sound {
     else if (S === 'end') tuneBar = bar % 8 < 4 ? bar % 8 : -1;
     else if (S === 'quasar') tuneBar = bar % 4;
     else if (S === 'boss') tuneBar = bar % 8 > 1 ? bar % 4 : -1;
+    else if (S === 'seraph') tuneBar = bar % 8;
     const entries = tuneBar < 0 ? null : TUNE[S] && TUNE[S][tuneBar];
     if (entries) {
       for (const [at, m, len] of entries) {
         if (at !== n) continue;
         const dur = len * L;
-        if (S === 'quasar') {
+        if (S === 'seraph') {
+          this.note({ t, bus: 'lead', type: 'sawtooth', f: hz(m - 12), uni: 12, a: .015, h: dur * .75, d: .25, vol: .24, cut: 900, cut1: 3400, cg: .16, q: 1.4, warp: true });
+          this.note({ t, bus: 'lead', type: 'square', f: hz(m - 24), a: .02, h: dur * .7, d: .22, vol: .09, cut: 900, warp: true });
+          this.note({ t, bus: 'choir', type: 'sawtooth', f: hz(m), uni: 9, a: .05, h: dur * .85, d: .3, vol: .34, sing: 1, warp: true });
+        } else if (S === 'quasar') {
           this.note({ t, bus: 'lead', type: 'sawtooth', f: hz(m), uni: 9, a: .02, h: dur * .8, d: .3, vol: .19, cut: 2200, cut1: 5200, cg: dur, vib: 16, warp: true });
           this.note({ t, bus: 'lead', type: 'square', f: hz(m - 12), a: .02, h: dur * .8, d: .25, vol: .06, cut: 1600, warp: true });
         } else if (S === 'boss') {
@@ -626,7 +831,31 @@ export class Sound {
         }
       }
     }
-    this.drums(t, n, bar, S, I, s);
+    this.drums(t, n, bar, S === 'seraph' ? 'boss' : S, I, s);
+  }
+
+  choir(t, n, bar, S, ch, c, L) {
+    const [root, v] = ch;
+    const long = SONG[S].hold * 16 * L;
+    const sing = (m, len, vol, pan, breath, a = .3) => this.note({ t, bus: 'choir', type: 'sawtooth', f: hz(m), uni: 7 + 2 * breath, a: Math.min(a, .3 * len), h: Math.max(.01, .92 * len - a), d: .5, vol, pan, sing: breath, warp: true });
+    const enter = (a, b) => clamp((c - a) / (b - a), 0, 1);
+    if (n === 0 && bar % SONG[S].hold === 0) {
+      sing(root + 12, long, .3 + .12 * enter(0, .3), -.35, 1);
+      if (c > .15) sing(root + 19, long, .16 + .12 * enter(.15, .4), .35, 2);
+      if (c >= .35) {
+        sing(v[1], long, .14 + .12 * enter(.35, .6), -.6, 2);
+        sing(v[2], long, .14 + .12 * enter(.35, .6), .6, 1);
+      }
+      if (c > .8 && (S === 'play' || S === 'end')) sing(S === 'play' ? HALO[bar % 8] : v[3] + 12, long, .13 * enter(.7, 1), .15, 2, .7);
+    }
+    if (c > .5) {
+      const tune = S === 'quasar' || S === 'end' || S === 'title' ? TUNE[S] : CHANT[S];
+      const tuneBar = S === 'quasar' ? bar % 4 : bar % 8;
+      const entries = tune && tune[tuneBar];
+      if (entries) for (const [at, m, len] of entries) {
+        if (at === n) sing(m, len * L, .2 + .16 * enter(.5, .8), -.1, 1, .12);
+      }
+    }
   }
 
   drums(t, n, bar, S, I, s) {
@@ -705,6 +934,9 @@ export class Sound {
     if (e.type === 'act' && !e.act) {
       this.duel = false;
       this.exact = false;
+      this.form = 0;
+      this.fell = false;
+      this.bead = 0;
     }
     if (e.owner === 1) this.duel = true;
     if (e.type === 'fire' && e.owner === 0 && e.at && !this.exact) {
@@ -831,7 +1063,17 @@ const FX = {
     t = T;
     const step = clamp(num(e.combo, 1) - 1, 0, 11);
     const lo = e.quasar ? 74 : 69;
-    const f = this.tone(step, lo);
+    let f = this.tone(step, lo);
+    if (e.kind === 'bead') {
+      this.bead = (this.bead || 0) % 6 + 1;
+      this.rung = this.climb(this.bead === 1 ? 66 : this.rung, this.chord(t));
+      f = hz(this.rung);
+      this.stalls();
+      this.mix();
+      this.note({ t, bus: 'wet', f: f * 2.005, a: .002, d: 1.5, vol: .16, pan });
+      this.note({ t, bus: 'wet', f: f * 5.43, a: .001, d: .3, vol: .05, pan });
+      this.note({ t, bus: 'choir', type: 'sawtooth', f, uni: 9, a: .06, h: .3, d: .6, vol: .3, pan, sing: 1 });
+    }
     const big = e.heavy || e.mult >= 4;
     this.duck(e.quasar ? .4 : big ? .45 : .55, .12, .16, t);
     this.note({ t, type: 'noise', a: .001, d: .04, vol: .55, cut: 2600, ft: 'bandpass', q: .7, pan, must: true });
@@ -965,6 +1207,7 @@ const FX = {
   },
 
   bossphase(e, t) {
+    this.last.phase = t;
     this.duck(.3, .5, .5);
     this.boom(t, .45);
     this.braam(t, [38, 45, 51], 1.5, .26);
@@ -972,9 +1215,17 @@ const FX = {
     for (let i = 0; i < 6; i++) this.tom(T + i * S16, 100 + i * 14, .3 + i * .04, (i % 2 - .5) * .8, 'fx');
   },
 
-  bossdown(e, t) {
+  bossdown(e, t, pan) {
     this.charge?.cut(.01);
     this.charge = null;
+    if (e.type === 'bossdown' && this.m.fall !== undefined) {
+      this.duck(.08, .9, .4);
+      this.boom(t, 1);
+      this.note({ t, bus: 'grit', type: 'sawtooth', f: 420, f1: 36, g: 1.1, uni: 30, a: .003, h: .1, d: 1.2, vol: .4, cut: 3800, cut1: 120, must: true });
+      this.note({ t: t + .1, bus: 'wet', type: 'triangle', f: hz(86), f1: hz(26), g: 1.3, uni: 14, a: .05, h: .5, d: .8, vol: .24, vib: 40, pan, must: true });
+      for (const [i, m] of [93, 89, 86, 84, 81, 77, 74, 72, 69, 65, 62, 57].entries()) this.note({ t: t + .15 + i * .09, bus: 'wet', f: hz(m), a: .003, d: .5, vol: .06, pan: (i % 2 - .5) * 1.4 });
+      return;
+    }
     this.duck(.08, 2, .9);
     this.boom(t, 1);
     this.note({ t, bus: 'grit', type: 'sawtooth', f: 420, f1: 36, g: 1.1, uni: 30, a: .003, h: .1, d: 1.2, vol: .4, cut: 3800, cut1: 120, must: true });
@@ -1023,6 +1274,82 @@ const FX = {
     this.rush = { cut: x => { A?.cut(x); B?.cut(x); } };
   },
 
+  rosary(e, t, pan) {
+    this.bead = 0;
+    this.stalls();
+    this.mix();
+    this.duck(.5, .5, .5);
+    const ch = this.chord(t);
+    const [bass, pad] = ch;
+    let m = 61;
+    for (let i = 0; i < 9; i++) {
+      m = this.climb(m, ch);
+      this.note({ t: t + .05 + i * .055, bus: 'wet', type: 'triangle', f: hz(m), a: .003, d: 1, vol: .16, pan: pan * .5 + (i / 8 - .5) });
+    }
+    const notes = [bass + 24, ...pad.slice(1).map(x => x + 12)];
+    for (const [i, x] of notes.entries()) this.note({ t: t + .1, bus: 'choir', type: 'sawtooth', f: hz(x), uni: 9, a: .18, h: .9, d: 1.1, vol: .3, pan: (i / 3 - .5) * 1.2, sing: 1 + i % 2, must: true });
+    this.toll(t + .55, 60 + (bass + 24) % 12, { size: .55, major: this.major(ch), pan, vol: .55 });
+  },
+
+  bell(e, t, pan) {
+    if (!this.gap('bell', .05)) return;
+    const ch = this.chord(t);
+    const [bass] = ch;
+    const left = clamp(num(e.left), 0, 2);
+    this.duck(left ? .4 : .28, .3, .6);
+    this.toll(t, 48 + bass % 12, { major: this.major(ch), pan, vol: left ? 1 : 1.1, crack: left ? 0 : 1 });
+    this.note({ t: t + .02, bus: 'wet', type: 'noise', a: .08, d: .55, vol: .14, cut: 500, cut1: 5200, ft: 'bandpass', q: 1.4, pan: -pan });
+    if (left !== 0) return;
+    this.boom(t, .4, pan);
+    for (let i = 0; i < 9; i++) this.note({ t: t + .03 + .5 * (i / 9) ** 1.6, bus: 'wet', type: 'square', f: 310 + 47 * (i % 3), a: .001, d: .05, vol: .09 * (1 - i / 10), cut: 2400, ft: 'bandpass', q: 3, pan });
+    this.strum(t + .1, 6, 74, .05, { d: .8, vol: .1 });
+  },
+
+  bossform(e, t, pan) {
+    this.stalls();
+    this.form = 1;
+    this.charge?.cut(.02);
+    this.charge = null;
+    this.duck(.2, .5, .35);
+    if (t - (this.last.phase ?? -9) > .3) this.boom(t, .6, pan);
+    this.braam(t, [38, 45, 50, 53], 1.3, .2);
+    for (let i = 0; i < 10; i++) this.note({ t: t + .02 + i * .035, bus: 'wet', f: 5200 * .86 ** i, a: .001, d: .22, vol: .07, pan: pan + (i % 2 - .5) });
+    for (const [i, m] of [62, 69, 74, 77].entries()) this.note({ t: t + .04, bus: 'choir', type: 'sawtooth', f: hz(m - 2), f1: hz(m), g: .16, uni: 14, a: .03, h: .35, d: .8, vol: .34, pan: (i / 3 - .5) * 1.2, sing: 1 + i % 2, must: true });
+  },
+
+  collide(e, t) {
+    this.stalls();
+    if (e.k === 'start') {
+      this.charge?.cut(.02);
+      this.rush?.cut(.02);
+      this.charge = this.rush = null;
+      this.pair?.cut();
+      this.fell = true;
+      this.mix();
+      this.dk = { until: 0, depth: 1 };
+      this.duckG.gain.cancelScheduledValues(t);
+      this.duckG.gain.setTargetAtTime(1, t, .3);
+      const T = Math.max(.5, MERGE - clamp(num(this.m.fall), 0, MERGE) - .36);
+      const parts = [this.chirp(t, T)];
+      for (const [i, [m, goal]] of [[38, 57], [45, 61], [50, 64], [53, 69], [57, 70], [62, 73]].entries()) parts.push(this.note({ t: t + .02, bus: 'choir', type: 'sawtooth', f: hz(m), f1: hz(goal), g: T, uni: 9 + i, a: .93 * T, h: .05 * T, d: .05, vol: .62, pan: (i / 5 - .5) * 1.3, sing: 1 + i % 2, stop: true, must: true }));
+      parts.push(this.note({ t: t + .02, bus: 'fx', type: 'noise', a: .96 * T, d: .05, vol: .2, cut: 160, cut1: 5200, cg: T, ft: 'bandpass', q: 1.2, stop: true, must: true }));
+      this.pairEnd = t + T;
+      this.pair = { cut: x => { for (const part of parts) part?.cut(x); } };
+    } else if (e.k === 'merge') {
+      this.fell = true;
+      this.mix();
+      const early = !!this.pair && this.c.currentTime < this.pairEnd + .1;
+      this.pair?.cut(.012);
+      this.pair = null;
+      const T = t + (early ? .16 : 0);
+      this.boom(T, .8);
+      const ring = this.toll(T, 50, { size: 1.3, major: true, vol: 1, stop: true });
+      ring.push(this.note({ t: T, bus: 'wet', f: hz(26), a: .01, d: 7, vol: .3, stop: true, must: true }));
+      for (const [i, m] of [50, 57, 62, 66, 69, 74, 78].entries()) ring.push(this.note({ t: T + .1 + i * .03, bus: 'choir', type: 'sawtooth', f: hz(m), uni: 8 + i, a: .4, h: 1.1, d: 2.2, vol: .5, pan: (i / 6 - .5) * 1.4, sing: 1 + i % 2, stop: true, must: true }));
+      this.ring = { cut: x => { for (const part of ring) part?.cut(x); } };
+    }
+  },
+
   impact(e, t, pan) {
     this.rush?.cut(.012);
     this.rush = null;
@@ -1036,6 +1363,9 @@ const FX = {
     this.charge?.cut();
     this.rush?.cut();
     this.charge = this.rush = null;
+    this.pair?.cut();
+    this.ring?.cut(.35);
+    this.pair = this.ring = null;
     this.duck(.25, 1.2, 1.2);
     this.boom(t, .4);
     for (const [i, m] of [41, 53, 57, 60, 64, 67, 72, 76].entries()) this.note({ t: t + i * .07, bus: 'wet', type: i < 2 ? 'sawtooth' : 'triangle', f: hz(m), uni: 4, a: .01, h: .3, d: 2.4, vol: .15, cut: i < 2 ? 700 : 5000, pan: (i % 2 - .5) * .7 });
