@@ -16,15 +16,15 @@ try { gfx = new Renderer($('#gl')); lines = new Lines(gfx.gl); G = new Glass(gfx
 catch (e) { $('#fail').textContent = 'This screen needs a browser with WebGL 2. ' + e.message; throw e; }
 $('#gl').addEventListener('webglcontextrestored', () => { lines.init(gfx.gl); G.init(gfx.gl); });
 
-const PANE = [[1, .05, .05], [.05, .2, 1], [.02, .8, .36], [.42, .12, .95]], AMBER = [1, .56, .12], COBALT = [.05, .2, 1], GILT = '#ffd38a', MOON = '#c9d4f4', FOOT = -.905, LEN = [15, 28, 45], ORDER = ['first', 'second', 'third', 'fourth', 'fifth', 'sixth', 'seventh', 'eighth', 'ninth', 'tenth'];
+const PANE = [[1, .05, .05], [.05, .2, 1], [.02, .8, .36], [.42, .12, .95]], AMBER = [1, .56, .12], COBALT = [.05, .2, 1], GILT = '#ffd38a', MOON = '#c9d4f4', FOOT = -.905, LEN = [15, 28, 45], ORDER = ['first', 'second', 'third', 'fourth', 'fifth', 'sixth', 'seventh', 'eighth', 'ninth', 'tenth'], MERGE = 4.6;
 const to = (a, b, rate, dt) => a + (b - a) * (1 - Math.exp(-rate * dt)), s01 = (a, b, x) => { x = clamp((x - a) / (b - a), 0, 1); return x * x * (3 - 2 * x); };
 
 const still = matchMedia('(prefers-reduced-motion: reduce)');
-let M = null, at = -1e9, trails = new Map(), flying = [], paths = [], pops = [], T = 0, endT = 0, shown = 0, view = null, asked = 0, was = '', said = '', since = 0, demo = null;
+let M = null, at = -1e9, trails = new Map(), flying = [], paths = [], pops = [], T = 0, endT = 0, shown = 0, view = null, asked = 0, was = '', said = '', since = 0, demo = null, wake = [], news = null, rest = null;
 const sparks = new Sparks(1200);
 
 function wipe() {
-  trails.clear(); flying = []; pops = []; paths = []; sparks.clear(); clearBolts(lines); shown = 0;
+  trails.clear(); flying = []; pops = []; paths = []; wake = []; news = null; rest = null; sparks.clear(); clearBolts(lines); shown = 0;
 }
 
 function take(m) {
@@ -32,11 +32,61 @@ function take(m) {
   if (m.k === 'paths') { paths = Array.isArray(m.paths) ? m.paths : []; endT = 0; return; }
   if (m.k !== 'state' || !m.players?.length) return;
   if (M && (m.t < M.t - .5 || m.mode !== M.mode)) wipe();
+  if (M && m.phase === 'play') changes(M, m);
   M = m; at = performance.now();
   if (m.phase !== 'end') paths = [];
   if (m.phase !== 'play') { if (flying.length) { trails.clear(); flying = []; } return; }
   follow(m);
-  if (!m.cine) for (const o of m.objs) o.r *= o.type === 'boss' ? 1.5 : 1.9;
+  if (!m.cine) for (const o of m.objs) o.r *= o.type === 'boss' ? m.boss?.form ? 1.25 : 1.5 : o.type === 'bell' ? 1.5 : 1.9;
+}
+
+function changes(a, b) {
+  for (const q of b.rings || []) {
+    const old = a.rings?.find(r => r.id === q.id);
+    if (old?.left > 0 && q.left <= 0) {
+      news = { text: 'Full rosary', sub: 'All six beads, one after the other', t: 0 };
+      for (const p of q.pts) sparks.shell(p, [1, .8, .35], 16);
+    }
+  }
+  if (a.bell && b.bell && b.bell.left < a.bell.left || a.bell?.left === 1 && b.bell === null) {
+    const left = b.bell ? b.bell.left : 0, p = b.bell?.p || a.bell.p;
+    if (p) sparks.shell(p, [1, .75, .3], left ? 40 : 90);
+    news = { text: left ? 'The bell rings' : 'The bell breaks', sub: left ? 'Its wave shatters what is near' : 'Three hits', t: 0 };
+  }
+  if (a.boss && b.boss && !a.boss.form && b.boss.form) news = { text: 'It burns', sub: 'The bare eye comes for the player', t: 0 };
+  if (Number.isFinite(b.fall)) news = null;
+}
+
+const falling = D => Number.isFinite(D.fall);
+
+function chain(q, objs, a) {
+  if (q.pts.length < 3 || a < .02) return;
+  const P = q.pts, closed = [...P, P[0]];
+  lines.path(closed, [0, 0, 0], { width: 9, alpha: .55 * a, halo: 0 });
+  lines.path(closed, [1, .62, .2], { width: 2.4, alpha: .8 * a, halo: .5 });
+  P.forEach((p, i) => {
+    const whole = q.on ? q.on[i] : objs.some(o => o.type === 'bead' && !(o.f > 0) && len(sub(o.p, p)) < 1);
+    lines.dot(p, whole ? [2.4, 1.5, .5] : [.35, .2, .08], whole ? 8 : 5, a);
+  });
+}
+
+function spiral(p) {
+  if (p && (!wake.length || len(sub(wake[wake.length - 1], p)) >= .12)) {
+    wake.push([...p]);
+    if (wake.length > 220) wake.shift();
+  }
+  if (wake.length < 3) return;
+  const back = p ? wake.filter(q => len(sub(q, p)) > 1.5) : wake;
+  if (back.length > 2) lines.path(back, [1.6, .95, .35], { width: 3, alpha: .8, fade: -1 });
+}
+
+function dusk(x, y, w, h, a) {
+  if (a < .01) return;
+  const c = hud.x;
+  c.save(); c.translate(hud.X(x), hud.Y(y)); c.scale(w * hud.u, h * hud.u);
+  const g = c.createRadialGradient(0, 0, 0, 0, 0, 1);
+  g.addColorStop(0, `rgba(4,2,3,${a})`); g.addColorStop(.55, `rgba(4,2,3,${.72 * a})`); g.addColorStop(1, 'rgba(4,2,3,0)');
+  c.fillStyle = g; c.fillRect(-1, -1, 2, 2); c.restore();
 }
 
 function follow(m) {
@@ -76,7 +126,7 @@ function rehearse(dt) {
   follow({ pops: hits.map(({ at, kind }) => ({ at, kind, pts: 0 })), bolts: g.bolts });
   const obs = objects(g, -1);
   for (const o of obs) o.r *= 1.9;
-  return { mode: 'solo', bend: g.rules.bend, objs: obs, players: [{ E: g.posOf(0), ang: g.angAt(0, g.t), lift: p.lift, mx: p.mx, my: p.my, aspect: p.aspect }], t: g.t };
+  return { mode: 'solo', bend: g.rules.bend, objs: obs, players: [{ E: g.posOf(0), ang: g.angAt(0, g.t), lift: p.lift, mx: p.mx, my: p.my, aspect: p.aspect }], t: g.t, rings: g.rings?.map(q => ({ id: q.id, left: q.left, pts: q.pts(g.t) })), lit: g.lit };
 }
 
 function ray(p, bend) {
@@ -169,6 +219,7 @@ function legend(x, y, S, k) {
 function tell(mode, D, duel) {
   if (mode === 'idle') return 'Event Horizon. Light lies to you here. Come and play.';
   if (mode === 'end') return duel ? M.winner < 0 ? 'A draw' : `Player ${M.winner + 1} wins` : `Final score ${num(M.players[0].score)}`;
+  if (mode === 'play' && !duel && falling(D)) return D.fall < MERGE ? 'The seraph is gone. Two black holes are falling together.' : 'The two black holes are one.';
   return duel ? `${5 - D.players[1].hp} to ${5 - D.players[0].hp}` : D.name;
 }
 
@@ -189,10 +240,13 @@ function seat(p, i, cam) {
   }
 }
 
-function sides(D, asp, wide, duel, k) {
+function sides(D, asp, wide, duel, k, fall) {
   if (duel) {
     for (let i = 0; i < 2; i++) G.window((i ? 1 : -1) * (asp - .16), wide ? -.62 : -.5, wide ? .085 : .06, wide ? .95 : .7, i ? COBALT : AMBER, { fill: D.players[i].hp / 5, light: .75 * k, warm: .3, style: 0, seed: 3 + 5 * i });
-  } else if (wide) G.window(asp - .16, -.62, .06, .9, AMBER, { fill: clamp(D.left / (LEN[D.act] || 45), 0, 1), light: k * (D.left < 10 ? .9 : .5), warm: .2, style: 0, seed: 8 });
+  } else if (wide && !fall) {
+    if (Number.isFinite(D.lit)) G.window(-asp + .16, -.46, .06, .74, PANE[[1, 3, 0][D.act] ?? 1], { fill: clamp(D.lit, 0, 1), light: k * (.45 + .5 * clamp(D.lit, 0, 1)), warm: .2, style: 0, seed: 21 });
+    G.window(asp - .16, -.62, .06, .9, AMBER, { fill: clamp(D.left / (LEN[D.act] || 45), 0, 1), light: k * (D.left < 10 ? .9 : .5), warm: .2, style: 0, seed: 8 });
+  }
 }
 
 export function frame(dt) {
@@ -208,9 +262,12 @@ export function frame(dt) {
   sparks.step(dt * (mode === 'ride' ? .3 : 1));
   for (const p of pops) p.t += dt;
   if (pops.length) pops = pops.filter(p => p.t < 1.5);
+  if (news) { news.t += dt; if (news.t > 2.2) news = null; }
+  const fall = mode === 'play' && !duel && falling(D);
+  if (!fall) { wake = []; rest = null; }
   shown = p0.score === undefined ? 0 : Math.abs(p0.score - shown) < 2 ? p0.score : to(shown, p0.score, 9, dt);
   const top = live && M.board?.length ? M.board : board.top();
-  const want = mode === 'end' ? { ang: p0.ang + .4 + .03 * T, lift: .82, R: 22, rise: .38 } : { ang: p0.ang + (mode === 'idle' ? 1.75 : duel && wide ? -Math.PI / 2 : 0), lift: mode === 'idle' ? .85 : 1.02, R: mode === 'idle' ? 29 : D.boss && !duel ? 25 : 23.5, rise: mode === 'idle' ? .5 : duel ? -.05 : D.boss ? .1 : .19 };
+  const want = fall ? { ang: p0.ang, lift: 1.12, R: 24, rise: .2 } : mode === 'end' ? { ang: p0.ang + .4 + .03 * T, lift: .82, R: 22, rise: .38 } : { ang: p0.ang + (mode === 'idle' ? 1.75 : duel && wide ? -Math.PI / 2 : 0), lift: mode === 'idle' ? .85 : 1.02, R: mode === 'idle' ? 29 : D.boss && !duel ? 25 : 23.5, rise: mode === 'idle' ? .5 : duel ? -.05 : D.boss ? .1 : .19 };
   if (!view || mode === 'ride') view = want;
   else {
     let d = (want.ang - view.ang) % (2 * Math.PI);
@@ -227,29 +284,48 @@ export function frame(dt) {
   else if (mode === 'ride') drawRide(lines, M.cine);
   else {
     const dim = mode === 'idle' ? .8 : 1;
-    for (let i = 0; i < D.players.length; i++) {
-      const p = D.players[i];
-      drawWay(lines, ray(p, D.bend), i, false, dim);
-      drawWay(lines, ray(p, 1), i, true, dim);
+    if (fall) {
+      if (D.world?.twin && !still.matches) spiral(D.world.twin.p);
+    } else {
+      for (const q of D.rings || []) chain(q, D.objs, dim * (q.left > 0 ? 1 : .5));
+      for (let i = 0; i < D.players.length; i++) {
+        const p = D.players[i];
+        drawWay(lines, ray(p, D.bend), i, false, dim);
+        drawWay(lines, ray(p, 1), i, true, dim);
+      }
+      drawBolts(lines, flying, -1, cam);
+      for (let i = 0; i < D.players.length; i++) seat(D.players[i], i, cam);
     }
-    drawBolts(lines, flying, -1, cam);
-    for (let i = 0; i < D.players.length; i++) seat(D.players[i], i, cam);
   }
   sparks.draw(lines); lines.end();
   const best = row(top, live), k = s01(.2, 1.1, since), low = mode === 'idle' || mode === 'end' && !duel;
   G.begin(T); v.glass = G.view(cam, asp);
   if (low) windows(best, k, asp);
-  if (mode === 'play') sides(D, asp, wide, duel, k);
+  if (mode === 'play') sides(D, asp, wide, duel, k, fall);
   G.end();
   const W = live ? M.world : {}, calm = mode === 'play' || mode === 'idle';
   const FX = { shock: 0, rays: .1 };
   if (live && mode !== 'end' && !still.matches) Object.assign(FX, { shock: M.fx.shock || 0, at: mode === 'ride' ? M.fx.at : [.5, .5 + view.rise / 2], rush: M.fx.rush || 0, flash: (M.fx.flash || 0) * .5 });
   FX.dim = 1;
   const WORLD = { heat: .34, jet: 0, wave: 9, palette: 0, nova: 0, ...W, hush: 0, planet: null, near: 0, lit: mode === 'ride' ? .7 : mode === 'idle' ? .85 : calm ? .62 : .5, quiet: calm ? 1 : .45, vault: calm ? .8 : 1 };
+  if (mode === 'idle' && Number.isFinite(D.lit)) WORLD.choir = D.lit;
+  if (fall) { WORLD.quiet = .15; WORLD.lit = .85; WORLD.vault = 1; }
+  if (still.matches) {
+    if (WORLD.waves?.length) WORLD.waves = [];
+    if (fall && WORLD.twin) { rest ||= [...WORLD.twin.p]; WORLD.twin = { ...WORLD.twin, p: rest }; }
+  }
   gfx.draw([v], 40 + T, FX, WORLD);
   hud.begin(); hud.view(v, () => text(mode, D, cam, asp, wide, duel, top, best, k));
   const line = tell(mode, D, duel);
   if (line !== said) { said = line; $('#said').textContent = line; }
+}
+
+function today(top, asp, wide, k) {
+  if (wide && asp > 1.5) {
+    const x = asp - .34;
+    if (top.length) say('Today', x, .82, .056, { align: 'right', alpha: k, color: GILT });
+    top.slice(0, 5).forEach((e, i) => { say(named(e.name), x - .42, .7 - .105 * i, .048, { align: 'left', alpha: .95 * k }); say(num(e.score), x, .7 - .105 * i, .048, { align: 'right', alpha: .95 * k, extra: .1 }); });
+  }
 }
 
 function text(mode, D, cam, asp, wide, duel, top, best, k) {
@@ -278,6 +354,17 @@ function text(mode, D, cam, asp, wide, duel, top, best, k) {
     }
     return;
   }
+  if (wide && !duel) {
+    const lights = Math.max(D.lit || 0, D.world?.choir || 0);
+    if (lights > 0) {
+      const q = .8 * k * Math.min(1, 2 * lights);
+      dusk(-edge + .3, .76, .8, .34, q);
+      if (asp > 1.5 && top.length) dusk(asp - .5, .55, .62, .55, q);
+      if (!falling(D)) {
+        dusk(-edge + .36, -.72, .85, .32, q); dusk(-asp + .16, .37, .3, .16, q); dusk(asp - .16, .4, .3, .18, q); dusk(asp - .16, -.72, .3, .16, q);
+      }
+    }
+  }
   const set = [];
   for (const p of pops) {
     const a = p.pts && hud.at(p.at);
@@ -290,11 +377,13 @@ function text(mode, D, cam, asp, wide, duel, top, best, k) {
     set.push([x, y, w]);
     say(num(p.pts), x, y, .06, { alpha: (1 - s01(.9, 1.5, p.t)) * s01(0, .12, p.t), color: '#ffe3ad' });
   }
-  for (let i = 0; i < D.players.length; i++) {
-    const p = D.players[i], at = hud.at(p.E);
-    if (!at) continue;
-    const x = (at[0] - hud.X(0)) / hud.u, y = (hud.Y(0) - at[1]) / hud.u, side = duel && asp > 1.55, stack = duel && wide && !side;
-    say(duel ? `Player ${i + 1}` : 'The player', stack ? clamp(x, -asp + .4, asp - .4) : x + (side ? Math.sign(x) * .11 : .13), stack ? y + .1 : y - .03, .046, { align: stack ? 'center' : side && x < 0 ? 'right' : 'left', alpha: k, color: i ? MOON : GILT });
+  if (!falling(D) && !(news && !D.boss)) {
+    for (let i = 0; i < D.players.length; i++) {
+      const p = D.players[i], at = hud.at(p.E);
+      if (!at) continue;
+      const x = (at[0] - hud.X(0)) / hud.u, y = (hud.Y(0) - at[1]) / hud.u, side = duel && asp > 1.55, stack = duel && wide && !side;
+      say(duel ? `Player ${i + 1}` : 'The player', stack ? clamp(x, -asp + .4, asp - .4) : x + (side ? Math.sign(x) * .11 : .13), stack ? y + .1 : y - .03, .046, { align: stack ? 'center' : side && x < 0 ? 'right' : 'left', alpha: k, color: i ? MOON : GILT });
+    }
   }
   if (duel) {
     const [a, b] = D.players;
@@ -306,20 +395,33 @@ function text(mode, D, cam, asp, wide, duel, top, best, k) {
     }
     legend(-edge, wide ? -.855 : -.8, S, k); return;
   }
-  const p = D.players[0], z = wide ? .13 : .1 * S, STATE = D.quasar > 0 ? 'Quasar. Double score' : p.combo > 1 ? `${p.combo} hits in a row` : D.objs.some(o => o.type === 'perk') ? 'Choosing a power' : D.name;
+  const p = D.players[0], z = wide ? .13 : .1 * S, ring = D.rings?.find(q => q.left >= 1 && q.left <= 5), STATE = falling(D) ? 'The seraph is gone' : D.quasar > 0 ? 'Quasar. Double score' : ring ? `Rosary, ${6 - ring.left} of 6` : p.combo > 1 ? `${p.combo} hits in a row` : D.objs.some(o => o.type === 'perk') ? 'Choosing a power' : D.name;
   say(num(shown), -edge, .74, z, { align: 'left', alpha: k, extra: .1, nib: .22 });
   say(STATE, -edge, .74 - z * (wide ? .85 : 1.1), .048 * S, { align: 'left', alpha: k, color: GILT });
+  if (falling(D)) {
+    const gone = D.fall >= MERGE, a = gone ? s01(MERGE + .5, MERGE + 1.1, D.fall) : s01(.8, 1.5, D.fall) * (1 - s01(MERGE - .5, MERGE - .1, D.fall));
+    dusk(0, -.77, 1.15 * S, .3 * S, .8 * a);
+    say(gone ? 'Now they are one' : 'Two black holes', 0, -.72, .15 * S, { alpha: a, color: GILT, nib: .22, glow });
+    say(gone ? 'Every window felt it' : 'Falling round each other, faster and faster', 0, -.86, .052 * S, { alpha: a });
+    today(top, asp, wide, k); return;
+  }
+  if (news) {
+    const a = s01(0, .2, news.t) * (1 - s01(1.7, 2.2, news.t)), y = !wide ? -.5 : D.boss ? .75 : -.77;
+    dusk(0, y - .04 * S, .95 * S, .26 * S, .8 * a * k);
+    say(news.text, 0, y, .13 * S, { alpha: a * k, color: GILT, nib: .22, glow });
+    say(news.sub, 0, y - .1 * S, .046 * S, { alpha: a * k });
+  }
+  if (wide && Number.isFinite(D.lit)) {
+    say(`${Math.round(100 * clamp(D.lit, 0, 1))}%`, -asp + .16, .36, .06, { alpha: k, extra: .06 });
+    say('Windows lit', -asp + .09, -.57, .046, { align: 'left', alpha: k });
+  }
   const secs = Math.ceil(Math.max(0, D.left));
   if (wide) {
     say(secs, asp - .16, .36, .08, { alpha: k, extra: .1, color: secs < 10 ? GILT : undefined });
     say('Time', asp - .16, -.75, .046, { alpha: k });
   } else say(secs, edge, .74, z, { align: 'right', alpha: k, extra: .1 });
   if (D.boss) for (let i = 0; i < D.boss.max; i++) eye((i - (D.boss.max - 1) / 2) * .1 * S, wide ? -.95 : .52, .034 * S, i < D.boss.hp);
-  if (wide && asp > 1.5) {
-    const x = asp - .34;
-    if (top.length) say('Today', x, .82, .056, { align: 'right', alpha: k, color: GILT });
-    top.slice(0, 5).forEach((e, i) => { say(named(e.name), x - .42, .7 - .105 * i, .048, { align: 'left', alpha: .95 * k }); say(num(e.score), x, .7 - .105 * i, .048, { align: 'right', alpha: .95 * k, extra: .1 }); });
-  }
+  today(top, asp, wide, k);
   legend(-edge, -.74, S, k);
 }
 

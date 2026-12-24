@@ -135,3 +135,48 @@ It may share one graphics chip with the game, so it draws every second frame and
 loop(now): raw = now - last; last = now; sum += raw; if CR.hold: request the next frame and return (nothing else). gfx.pace(raw); odd flips; when it is now true: frame(min(.05, sum/1000)) inside a try (an error goes to console.error), then sum = 0. Request the next frame.
 'keydown' on the window: 'f' or 'F' leaves full screen when there is a fullscreenElement, else document.documentElement.requestFullscreen?.().
 globalThis.CR = { frame, take, gfx, lines, G, hud, hold: false } (a const CR in the module too), then requestAnimationFrame(loop).
+
+
+# Part 6: the second version (lit cathedral, rosary, bell, second form, the two holes)
+
+Written by Claude Code. Only src/crowd.js changes. A message WITHOUT the new fields must give exactly the drawing calls it gives today, in the same order with the same numbers; so everything here is skipped when its field is missing.
+
+## New fields a 'state' message may carry
+- `lit` 0..1: how much of the cathedral burns. `fall`: null, or seconds since the seraph died; the holes meet at 4.6.
+- `rings`: [{ id, left 0..6, pts: six points, on?: six booleans (bead whole) }]. `bell`: null, or { p, left 1..3 }. `boss.form` 0 | 1.
+- in `world`: `choir`, `blaze`, `twin` (null or { p, m, a }), `big`, `waves`. They already reach the renderer through W.
+
+## State and messages
+- const MERGE = 4.6, beside the other constants. New state: `wake` = [] (path of the second hole), `news` = null ({ text, sub, t }), `rest` = null. wipe() also resets these three.
+- take(m): just before `M = m`: if M exists and m.phase is 'play', changes(M, m). The scale of objects becomes: boss: m.boss?.form ? 1.25 : 1.5; 'bell' 1.5; all others 1.9.
+- changes(a, b), a = the message before. A piece of news replaces the last: news = { text, sub, t: 0 }.
+  1. For each q of b.rings (if any): old = the ring of a.rings with the same id; if old.left > 0 and q.left <= 0: news 'Full rosary' / 'All six beads, one after the other', and sparks.shell(p, [1, .8, .35], 16) for each p of q.pts.
+  2. The bell was struck when both messages have a bell and b.bell.left < a.bell.left, or when a.bell.left is 1, b.bell is null (not undefined). Then left = b.bell ? b.bell.left : 0, p = b.bell?.p || a.bell.p; if p, sparks.shell(p, [1, .75, .3], left ? 40 : 90); news left ? 'The bell rings' / 'Its wave shatters what is near' : 'The bell breaks' / 'Three hits'.
+  3. Both have a boss, a.boss.form is falsy and b.boss.form truthy: news 'It burns' / 'The bare eye comes for the player'.
+  4. If b.fall is a finite number: news = null.
+- falling(D) = Number.isFinite(D.fall).
+- rehearse(dt) also returns rings: g.rings?.map(q => ({ id, left, pts: q.pts(g.t) })) and lit: g.lit (both undefined with an old game).
+
+## Drawing helpers
+- chain(q, objs, a), the gilt chain of a rosary: nothing if there are fewer than 3 points or a < .02. P = q.pts; closed = [...P, P[0]]. lines.path(closed, [0, 0, 0], { width 9, alpha .55a, halo 0 }); lines.path(closed, [1, .62, .2], { width 2.4, alpha .8a, halo .5 }). For each p, i: whole = q.on ? q.on[i] : some object of type 'bead' in objs that is not dying (not f > 0) is nearer than 1 to p; lines.dot(p, whole ? [2.4, 1.5, .5] : [.35, .2, .08], whole ? 8 : 5, a).
+- spiral(p), the way of the second hole: if p and the last point of wake is not nearer than .12, push a copy; keep the last 220. Nothing below 3 points. back = the points of wake farther than 1.5 from p (all if no p); if more than 2: lines.path(back, [1.6, .95, .35], { width 3, alpha .8, fade -1 }).
+- dusk(x, y, w, h, a), soft darkness behind words, so that they can be read before lit glass: nothing if a < .01. In screen units, on hud.x: a radial gradient of radius 1 from rgba(4,2,3,a) by rgba(4,2,3,.72a) at .55 to rgba(4,2,3,0), drawn as fillRect(-1, -1, 2, 2) after translate(hud.X(x), hud.Y(y)) and scale(w·hud.u, h·hud.u), inside save and restore.
+
+## frame
+- After the pops have aged: if news: news.t += dt, and past 2.2 s news = null.
+- After D: fall = mode is 'play', not a duel, and falling(D). When not fall: wake = [] and rest = null.
+- Step 8: during fall, want = { ang: p0.ang, lift 1.12, R 24, rise .2 }.
+- Step 12: during fall, instead of the aiming lines, shots and seats: only spiral(D.world.twin.p), if there is a twin and still.matches is false. Otherwise as today, but first, before the drawWay lines, chain(q, D.objs, dim·(q.left > 0 ? 1 : .5)) for every q of D.rings.
+- Step 14, between making WORLD and gfx.draw: idle with a finite D.lit: WORLD.choir = D.lit. During fall: quiet .15, lit .85, vault 1. With still.matches: WORLD.waves = [] if there are waves; and if there is a twin, WORLD.twin = a copy whose p stays where it was first seen in this fall (rest ||= p): the holes do not circle for people who asked for less motion.
+- sides, one player: during a fall no window at all. Otherwise when wide: first, only if D.lit is finite, a window on the left for the cathedral: G.window(-asp + .16, -.46, .06, .74, PANE[[1, 3, 0][D.act] ?? 1], { fill: clamp(D.lit, 0, 1), light: k·(.45 + .5·clamp(D.lit, 0, 1)), warm .2, style 0, seed 21 }); then the time window as today.
+- tell(): during a fall D.fall < MERGE ? 'The seraph is gone. Two black holes are falling together.' : 'The two black holes are one.'
+
+## text, play
+- First of all in 'play', before the points: when wide, not a duel and lights = max(D.lit or 0, D.world.choir or 0) > 0: q = .8·k·min(1, 2·lights); dusk(-edge + .3, .76, .8, .34, q); if asp > 1.5 and top is not empty, dusk(asp - .5, .55, .62, .55, q); and when not falling: dusk(-edge + .36, -.72, .85, .32, q), dusk(-asp + .16, .37, .3, .16, q), dusk(asp - .16, .4, .3, .18, q), dusk(asp - .16, -.72, .3, .16, q).
+- The name at a seat is left out during a fall, and while there is news without a boss (the news stands there).
+- STATE: during a fall 'The seraph is gone', before everything else. After the quasar and before the row of hits: if a ring has left between 1 and 5: `Rosary, ${6 - left} of 6`.
+- One player, after the score and STATE:
+  - During a fall: gone = D.fall >= MERGE; a = gone ? s01(MERGE + .5, MERGE + 1.1, D.fall) : s01(.8, 1.5, D.fall)·(1 - s01(MERGE - .5, MERGE - .1, D.fall)). dusk(0, -.77, 1.15·S, .3·S, .8a). say(gone ? 'Now they are one' : 'Two black holes', 0, -.72, .15·S, { alpha a, color GILT, nib .22, glow }); say(gone ? 'Every window felt it' : 'Falling round each other, faster and faster', 0, -.86, .052·S, { alpha a }). Then today's list (step 7), and return: no time, no eyes, no legend.
+  - If news: a = s01(0, .2, news.t)·(1 - s01(1.7, 2.2, news.t)); y = not wide ? -.5 : D.boss ? .75 : -.77; dusk(0, y - .04·S, .95·S, .26·S, .8·a·k); say(news.text, 0, y, .13·S, { alpha a·k, color GILT, nib .22, glow }); say(news.sub, 0, y - .1·S, .046·S, { alpha a·k }).
+  - When wide and D.lit is finite, just before the seconds: say(`${round(100·clamp(D.lit, 0, 1))}%`, -asp + .16, .36, .06, { alpha k, extra .06 }); say('Windows lit', -asp + .09, -.57, .046, { align 'left', alpha k }).
+  - Step 7 (today's list) becomes a small function used in both places; the order of calls stays.
