@@ -1,0 +1,901 @@
+// ---- part 1: imports, helpers, one visitor, changing the scene
+import { Renderer } from './render.js';
+import { Lines, projectFast, slopeFor, warmLenses } from './lines.js';
+import { Glass } from './glass.js';
+import { Sparks } from './particles.js';
+import { Cine } from './cine.js';
+import { Sound } from './audio.js';
+import { Board } from './board.js';
+import { Hud } from './hud.js';
+import { Game, Bot, ACTS } from './game.js';
+import { Title } from './title.js';
+import { End } from './end.js';
+import { Cards, cards, calm, mix, mix3, s01, soft, tell } from './cards.js';
+import { playGlass, playWords } from './play.js';
+import { drawTrace, drawBolts, drawRide, clearBolts } from './light.js';
+import { COL, PERKS, ENTER, objects } from './scene.js';
+import { camera, mul, add, nrm, cross, dot, clamp, len, sub } from './physics.js';
+
+function quiet() {
+  try { return localStorage.getItem('event-horizon:sound') !== 'on'; }
+  catch { return true; }
+}
+const $ = q => document.querySelector(q);
+const num = n => Math.round(n).toLocaleString('en-US');
+
+const board = new Board();
+const snd = new Sound();
+const hud = new Hud($('#ov'));
+const decks = [cards, new Cards()];
+const chan = globalThis.BroadcastChannel ? new BroadcastChannel('event-horizon') : null;
+const to = (a, b, rate, dt) => a + (b - a) * (1 - Math.exp(-rate * dt));
+const wide = () => hud.fixed?.[0] || innerWidth;
+const high = () => hud.fixed?.[1] || innerHeight;
+
+let gfx, lines, G;
+try {
+  gfx = new Renderer($('#gl'));
+  lines = new Lines(gfx.gl);
+  G = new Glass(gfx.gl);
+} catch (error) {
+  $('#fail').textContent = 'Event Horizon needs a browser with WebGL 2. ' + error.message;
+  throw error;
+}
+
+$('#gl').addEventListener('webglcontextrestored', () => {
+  lines.init(gfx.gl);
+  G.init(gfx.gl);
+});
+
+let S, cams = [camera(0, .17)];
+
+function fresh(phase, mode = 'solo') {
+  return {
+    phase, mode, g: new Game({ seed: (Math.random() * 2 ** 31) | 0, mode }), scr: null, demo: false, bots: [], sparks: new Sparks(1600), cine: null, held: [], later: null, back: null, close: null, gate: null, pops: [],
+    t: 0, idle: 0, shown: 0, dawn: 0, dusk: 0, shake: 0, kick: 0, punch: 0, shock: 0, seat: 0, flash: 0, heat: 0, jet: 0, nova: 0, focus: 0, palette: 0, eyes: 0, stare: 0, bump: 0, box: 0, n: 0, fell: 0, linger: 0, hush: 0,
+    at: [.5, .5], wave: 9, p2: [0, 0], keys: {}, padFire: false, home: 1, near: 1, intro: null, want: false, tapped: false
+  };
+}
+
+function enter(s, name = s.phase) {
+  S = s;
+  for (const d of decks) {
+    d.reset();
+    d.low = null;
+    d.side = .5;
+    d.ground = 0;
+  }
+  clearBolts(lines);
+  document.body.dataset.phase = name;
+}
+
+function attract(entry = true) {
+  const s = fresh('title');
+  s.scr = new Title({ board, entry });
+  s.dusk = entry ? 0 : 1;
+  enter(s);
+}
+
+function rehearse() {
+  const s = fresh('title');
+  s.demo = true;
+  s.bots = [new Bot(0, (Math.random() * 1e6) | 0, .85)];
+  s.g.nextAct();
+  s.g.card = 0;
+  s.g.players[0].perks.push('blast');
+  s.g.drain();
+  s.palette = 1;
+  s.dusk = 1;
+  enter(s, 'demo');
+}
+
+function play(mode = 'solo') {
+  if (!quiet()) snd.start();
+  const s = fresh('play', mode);
+  if (mode === 'duel') s.palette = 1;
+  if (calm()) s.dusk = 1;
+  else s.dawn = 1;
+  enter(s);
+  setAspect();
+  if (mode === 'duel') for (const d of decks) {
+    const a = wide() / 2 / high();
+    d.low = a < .3 ? -.2 : a < .6 ? -.3 : -.36;
+    d.side = .1;
+  }
+}
+
+function finish() {
+  S.phase = 'end';
+  S.t = S.idle = 0;
+  S.gate = S.close = S.cine = S.back = null;
+  S.sparks.clear();
+  for (const d of decks) d.reset();
+  S.art = S.g.paths.map(p => ({ ...p, pts: p.pts.filter((_, i) => i % 3 === 0 || i === p.pts.length - 1) }));
+  S.scr = new End(S, board);
+  document.body.dataset.phase = 'end';
+  sendArt();
+}
+
+function pass(then, dur = .32, light = false, idle = false) {
+  if (!idle) unidle();
+  if (!S.gate) S.gate = { t: 0, dur, light: light && !calm(), then, idle };
+}
+
+function unidle() {
+  if (S.gate?.idle) {
+    S.dusk = Math.max(S.dusk, S.gate.t / S.gate.dur);
+    S.gate = null;
+  }
+}
+
+function home() {
+  if (S.phase === 'end') S.scr.leave();
+  else pass(() => attract(!S.demo), .32);
+}
+
+function sendArt() {
+  chan?.postMessage({ k: 'paths', paths: S.art });
+}
+
+chan?.addEventListener('message', ({ data }) => {
+  if (data?.k === 'hello' && S.phase === 'end') sendArt();
+});
+
+function sound(on) {
+  try { localStorage.setItem('event-horizon:sound', on ? 'on' : 'off'); } catch {}
+  snd.mute(!on);
+  if (on) snd.start();
+}
+
+function split() {
+  return S.mode === 'duel' && !S.cine && !S.back && !(S.close && S.close.one);
+}
+
+function views() {
+  const n = split() ? 2 : 1;
+  return Array.from({ length: n }, (_, i) => ({ x: i / n, y: 0, w: 1 / n, h: 1, asp: wide() / n / high() }));
+}
+
+function setAspect() {
+  const n = S.mode === 'duel' ? 2 : 1;
+  for (const p of S.g.players) p.aspect = wide() / n / high();
+}
+
+// ---- part 2: cameras
+function feel(cam) {
+  const k = calm() ? 0 : S.shake ** 2, T = S.t * 31, a = k * .035 * Math.sin(1.3 * T), b = k * .03 * Math.sin(1.7 * T + 2), r = k * .05 * Math.sin(1.1 * T + 4), far = 1 + .55 * S.dawn ** 3;
+  const F = nrm(add(add(cam.F, cam.S, a), cam.U, b));
+  let s = nrm(cross(F, cam.U)), U = cross(s, F);
+  s = nrm(add(s, U, r));
+  U = cross(s, F);
+  return { ...cam, E: mul(cam.E, far), R: cam.R * far, F, S: s, U, focal: cam.focal * (1 + S.focus * .16 - (calm() ? 0 : S.punch * .05)) };
+}
+
+function level(E, F, up, o) {
+  const f = nrm(F), s = nrm(cross(f, up));
+  return { ...o, E, F: f, S: s, U: cross(s, f), R: len(E) };
+}
+
+function turn(a, b, k) {
+  const w = Math.acos(clamp(dot(a, b), -1, 1));
+  if (w < 1e-3) return b;
+  let s = sub(b, mul(a, dot(a, b)));
+  if (len(s) > 1e-3) s = nrm(s);
+  else {
+    const v = Math.abs(a[1]) < .9 ? [0, 1, 0] : [1, 0, 0];
+    s = nrm(cross(a, v));
+  }
+  return add(mul(a, Math.cos(w * k)), mul(s, Math.sin(w * k)));
+}
+
+function dive(cam, k, one = false) {
+  const f = nrm(mul(cam.E, -1)), q = s01(0, one ? .85 : .75, k), z = one ? clamp(2 * k - 1, 0, 1) : k, goal = Math.max(cam.focal, 1.5 * Math.hypot(cam.aspect, 1) * cam.R / 2.6);
+  return level(cam.E, turn(cam.F, nrm(add(f, cam.U, .95 / cam.R)), q), mix3(cam.U, [0, 1, 0], q), { aspect: cam.aspect, focal: cam.focal * (goal / cam.focal) ** (z ** 1.8) });
+}
+
+function flyBack({ from, blind }, cam, x) {
+  const k = s01(0, 1, x), a = nrm(from.E), b = nrm(cam.E), n0 = cross(a, b), w = Math.atan2(len(n0), dot(a, b)), n = len(n0) > .02 ? nrm(n0) : [0, 1, 0], t = cross(n, a), r = mix(from.R, cam.R, k) + 2.5 * Math.sin(Math.PI * k) * s01(1, 2.6, w), E = mul(add(mul(a, Math.cos(w * k)), mul(t, Math.sin(w * k))), r);
+  return level(E, turn(nrm(from.F), cam.F, blind ? s01(0, .78, x) : k), mix3(from.U, cam.U, k), { aspect: cam.aspect, focal: mix(from.focal, cam.focal, k) });
+}
+
+function sight(E, p) {
+  const R = len(E), r = len(p), n = mul(E, 1 / R), q = mul(p, 1 / r), c = clamp(dot(n, q), -1, 1), side = sub(q, mul(n, c)), l = len(side);
+  if (l < 1e-3) return nrm(sub(p, E));
+  return nrm(add(mul(n, -slopeFor(R, r, Math.acos(c)) * R), side, 1 / l));
+}
+
+function approach(cam) {
+  const I = S.intro, T = I.t, p = S.g.bossAt(), way = sub(p, cam.E), D = len(way), off = I.skip < 0 ? 1 : 1 - s01(0, .34, I.skip), go = soft(.02, .84, T) * (1 - soft(1.3, 2.02, T)) * off, turned = s01(0, .6, T) * (1 - s01(1.38, 2.02, T)) * off;
+  I.k = Math.max(go, turned);
+  const E = add(cam.E, way, go * (1 - (5.2 - .5 * s01(.6, 1.7, T)) / D));
+  return level(E, mix3(cam.F, sight(E, p), turned), mix3(cam.U, [0, 1, 0], turned), { aspect: cam.aspect, focal: cam.focal });
+}
+
+const spot = [0, 0];
+
+function screenOf(i, p) {
+  const n = cams.length, k = i < n ? i : 0;
+  if (projectFast(cams[k], p[0], p[1], p[2], spot)) return [(k + .5 + spot[0] / cams[k].aspect / 2) / n, .5 + spot[1] / 2];
+  return [(k + .5) / n, .5];
+}
+
+// ---- part 3: words that keep clear, and what the rules say has happened
+function room(d, text, h, spots, secs = 2, i = 0, from = 0) {
+  const g = S.g, asp = g.players[i].aspect, cam = g.cam(i), W = Math.min(asp * .8, 1.3, d.width(text) * h / 2);
+  const avoid = S.mode === 'duel' ? [{ rad: .95, at: t => g.posOf(1 - i, t) }] : g.things.filter(q => !q.flash).map(q => ({ rad: q.rad, at: t => g.at(q, t) }));
+  if (g.boss?.hp > 0) avoid.push({ rad: 1.9, at: t => g.bossAt(t) });
+  return spots.map((y, n) => {
+    let cost = y > 0 ? 3 + n * .1 : n * .5;
+    for (const thing of avoid) for (let k = 0; k <= 5; k++) {
+      const p = thing.at(g.t + from + secs * k / 5), r = 1.2 * thing.rad / Math.max(2, len(sub(p, cam.E))) * cam.focal;
+      if (projectFast(cam, p[0], p[1], p[2], spot) && Math.abs(spot[0]) < W + r + .05 && spot[1] > y - .18 - r && spot[1] < y + h * 1.5 + .02 + r) cost++;
+    }
+    return { y, cost };
+  }).reduce((a, b) => b.cost < a.cost ? b : a).y;
+}
+
+const LABEL = { SLINGSHOT: 'Slingshot', BACKSTAB: 'From behind', 'FULL CIRCLE': 'Full circle', COMET: 'Comet' };
+
+function say(text, o = {}, i = 0) {
+  if (S.phase !== 'play') return;
+  if (S.cine || S.back) { S.later = [text, o, i]; return; }
+  if (S.mode !== 'duel' && S.g.card > 0) {
+    if (o.keep) S.later = [text, o, i];
+    return;
+  }
+  const d = S.mode === 'duel' ? decks[i] : decks[0], low = d.low ?? d.base(S.g.players[0].aspect);
+  d.call(text, { ...o, low: room(d, text, .1, [low > 0 ? -.6 : low, S.g.players[0].aspect < .7 ? .46 : .36], o.life || 1.25, S.mode === 'duel' ? i : 0) });
+}
+
+function shake(k) { S.shake = Math.max(S.shake, k); }
+
+function ripple(k, at, i = 0) {
+  S.shock = Math.max(S.shock, k);
+  S.at = at ? screenOf(i, at) : [.5, .5];
+  S.seat = i;
+}
+
+function apply(e) {
+  const live = S.phase === 'play', k = S.sparks, duel = S.mode === 'duel';
+  if (live) snd.play(e);
+  switch (e.type) {
+    case 'act':
+      if (!live) break;
+      if (duel) {
+        for (let i = 0; i < decks.length; i++) decks[i].act({ name: 'Duel', act: 4 + i, sub: 'First to five hits. ' + (i === 1 ? 'Use the arrow keys and Enter, or a gamepad.' : 'Use the mouse.') });
+        tell('Duel', 'First to five hits. Player 1 uses the mouse. Player 2 uses the arrow keys and Enter, or a gamepad.');
+      } else {
+        const last = e.act === 2, tall = S.g.players[0].aspect < .7;
+        if (last && !calm()) S.intro = { t: 0, k: 0, skip: -1 };
+        cards.act({ ...e, wait: last ? (calm() ? .5 : 1.7) : 0 });
+        const spots = tall ? [-.36, .46] : last ? [-.52, S.g.players[0].combo > 1 ? .36 : .46] : [-.6, -.7, ...(S.g.players[0].aspect > 1.4 ? [-.78] : []), .36, ...(e.act === 0 ? [.5] : [])];
+        const from = last ? (calm() ? .5 : 1.5) : 0;
+        cards.low = room(cards, e.name, .15, spots, 2, 0, from);
+      }
+      break;
+    case 'pick':
+      if (live) {
+        cards.low = S.g.players[0].aspect < .7 ? -.5 : null;
+        cards.pick();
+      }
+      break;
+    case 'go':
+      if (S.phase === 'play' && !duel && S.g.act === 2 && !calm()) S.linger = 1.3;
+      else for (const d of decks) d.clear();
+      if (!duel) cards.next = S.g.act === 2 && S.g.players[0].aspect >= .7 ? -.52 : null;
+      break;
+    case 'perk':
+      S.flash = Math.max(S.flash, .12);
+      break;
+    case 'fire':
+      if (e.owner !== 'boss') {
+        S.kick = Math.max(S.kick, e.heavy ? 1 : .35);
+        if (e.heavy) shake(.5);
+      }
+      break;
+    case 'hit': {
+      const big = e.heavy || e.chain > 1 || e.label === 'BACKSTAB' || e.label === 'SLINGSHOT', rival = e.kind === 'player';
+      const c = rival ? COL['player' + (1 - e.i)] : e.kind === 'bolt' ? COL.bossbolt : COL[e.kind] || COL.bolt0;
+      const i = duel ? e.i : 0;
+      S.pops.push({ ...e, t: 0 });
+      S.bump = 1;
+      S.wave = 0;
+      k.burst(e.at, c, rival ? 44 : e.kind === 'bolt' ? 18 : Math.max(26, (big ? 130 : 80) / Math.max(1, e.chain || 1)), big ? 6 : 4.4, { swirl: 1 });
+      if (rival) k.feathers(e.at, c, 14);
+      k.shell(e.at, [1, .95, .85], e.kind === 'bolt' ? 14 : big ? 46 : 26);
+      shake(big ? .75 : .42);
+      ripple(big ? .9 : .5, e.at, i);
+      if (e.label && e.label !== 'CURVED' && !S.cine) say(e.label === 'CHAIN' ? 'Chain of ' + e.chain : LABEL[e.label] || e.label, { sub: e.bend >= 20 ? Math.round(e.bend) + '° of bend' : '' }, i);
+      break;
+    }
+    case 'blast':
+      k.shell(e.at, [1, .5, .12], 70);
+      k.burst(e.at, [1, .4, .08], 40, 7, { swirl: .6 });
+      shake(.8);
+      ripple(1, e.at);
+      break;
+    case 'block':
+      k.burst(e.at, [.5, .75, 1], 26, 3, { swirl: 0 });
+      k.feathers(e.at, [.3, .55, 1], 5);
+      if (live && !S.toldBlock) {
+        S.toldBlock = 1;
+        say('Shielded', { tone: 'cobalt', sub: 'Curve in from behind, or hold and release a heavy shot', life: 2.4, keep: true });
+      }
+      break;
+    case 'shield':
+      k.feathers(e.at, [.3, .55, 1], 18);
+      ripple(.7, e.at);
+      break;
+    case 'lost':
+      k.burst(e.at, COL.diver, 40, 2, { swirl: 1 });
+      say('Lost to the dark', { tone: 'violet', life: .9 });
+      break;
+    case 'heat':
+      if (e.quasar) {
+        S.flash = .25;
+        shake(1);
+        ripple(1);
+        say('Quasar', { sub: 'Double score. Time is yours.', life: 1.9, keep: true });
+      }
+      break;
+    case 'hurt':
+      shake(1.1);
+      if (!S.cine) {
+        ripple(1, null, e.i);
+        S.at = duel ? [(e.i + .5) / 2, .5] : [.5, .5];
+      }
+      if (!duel) say('You were hit', { sub: 'Minus 250. Shoot its shots down.', tone: 'ruby', life: 1.4 });
+      break;
+    case 'bossphase':
+      shake(1);
+      ripple(1);
+      say(e.phase === 1 ? 'It shields itself' : 'It is falling', { sub: e.phase === 1 ? 'Heavy shots break through' : 'Finish it', tone: 'ruby', life: 1.8 });
+      break;
+    case 'bosshit':
+      shake(.9);
+      k.shell(e.at, COL.boss, 60);
+      k.feathers(e.at, [1, .3, .08], 12);
+      break;
+    case 'bossdown':
+      S.nova = 1;
+      S.flash = Math.max(S.flash, .25);
+      shake(1.5);
+      ripple(1, e.at);
+      k.burst(e.at, [1, .5, .25], 420, 11, { swirl: 1 });
+      k.shell(e.at, [1, .9, .75], 160);
+      k.feathers(e.at, [1, .45, .1], 60);
+      say('Destroyed', { sub: '+' + num(e.bonus) + ' for speed', life: 2 });
+      break;
+  }
+}
+
+function events() {
+  const ev = S.g.drain(), c = ev.find(e => e.type === 'cine'), end = ev.some(e => e.type === 'over');
+  if (c && c.pts?.length > 3 && !calm()) {
+    const seen = cams[c.i] || cams[0];
+    S.cine = new Cine(c, seen.U);
+    S.cine.from = { ...seen, aspect: wide() / high() };
+    S.fell = 0;
+    S.cineOf = c;
+    S.held = ev.filter(e => e !== c && e.type !== 'over');
+    S.pending = end;
+    if (S.phase === 'play') snd.play(c);
+    const w = decks[0].word;
+    if (w?.text === 'Quasar' && w.t < 1.2) S.later = ['Quasar', { sub: w.sub, life: 1.6, keep: true }, 0];
+    for (const d of decks) d.hush();
+    return;
+  }
+  for (const e of ev) if (e.type !== 'over') apply(e);
+  if (end) over();
+}
+
+function over(from = null, i = 0) {
+  if (S.demo) { pass(() => attract(false), .5, false, true); return; }
+  snd.play({ type: 'over', winner: S.g.winner });
+  if (!S.close) S.close = { k: 0, from, one: !!from, i };
+}
+
+// ---- part 4: the second player's hands, and a frame
+function input(dt) {
+  if (S.phase !== 'play' || S.mode !== 'duel') return;
+  const g = S.g, k = S.keys, p = [...(navigator.getGamepads?.() || [])].find(Boolean), dead = v => Math.abs(v || 0) < .14 ? 0 : v;
+  const x = (k.ArrowRight ? 1 : 0) - (k.ArrowLeft ? 1 : 0) + dead(p?.axes[0]), y = (k.ArrowUp ? 1 : 0) - (k.ArrowDown ? 1 : 0) - dead(p?.axes[1]), f = !!(p?.buttons?.[0]?.pressed || p?.buttons?.[7]?.pressed);
+  S.p2 = [clamp(S.p2[0] + x * dt * 1.2, -1, 1), clamp(S.p2[1] + y * dt * 1.2, -1, 1)];
+  g.aim(1, S.p2[0], S.p2[1]);
+  if (f && !S.padFire) {
+    if (S.cine) S.cine.skip();
+    else g.press(1);
+  }
+  if (!f && S.padFire) g.release(1);
+  S.padFire = f;
+  if (x || y || f) S.idle = 0;
+}
+
+export function frame(dt, raw = 16) {
+  const was = S;
+  S.t += dt;
+  S.idle += dt;
+  if (S.phase !== 'end') gfx.pace(raw);
+  setAspect();
+  input(dt);
+  if (S.phase === 'title') ready();
+  if (S.gate?.idle && S.scr?.out >= 0) unidle();
+  if (S.gate) {
+    S.gate.t += dt;
+    if (S.gate.t >= S.gate.dur) {
+      S.gate.then();
+      if (S !== was) return;
+    }
+  }
+  if (S.close) {
+    S.close.k += dt / (calm() ? .4 : S.close.one ? 1.15 : .75);
+    if (S.close.k >= 1) { finish(); return; }
+  }
+  if (S.scr) screen(dt);
+  else fight(dt);
+  if (S !== was) return;
+  const gate = S.gate, veil = (1 - s01(0, .3, S.dawn)) * (gate ? 1 - s01(0, .8, gate.t / gate.dur) : 1) * (S.close ? 1 - s01(0, .4, S.close.k) : 1) * (S.dusk > 0 ? 1 - S.dusk : 1), opacity = veil > .995 ? '' : veil.toFixed(3);
+  if (opacity !== S.veil) {
+    S.veil = opacity;
+    $('#ov').style.opacity = opacity;
+  }
+  if (S.phase === 'title' && !S.demo && S.scr.out < 0 && S.idle > 20 && S.t > 20) pass(rehearse, .5, false, true);
+  else if (S.demo && S.t > 25) pass(() => attract(false), .5, false, true);
+  else if (S.phase === 'end' && (S.idle > 28 || S.t > 90)) S.scr.leave();
+  else if (S.phase === 'play' && S.idle > 30 && !S.close) home();
+}
+
+function shade(fx, dt) {
+  S.dawn = Math.max(0, S.dawn - dt / .9);
+  S.dusk = Math.max(0, S.dusk - dt / .4);
+  const g = S.gate, k = g ? s01(0, 1, g.t / g.dur) : 0;
+  if (S.dawn > 0) {
+    fx.flash = Math.max(fx.flash || 0, s01(.58, 1.02, S.dawn));
+    fx.rush = Math.max(fx.rush || 0, .5 * S.dawn ** 2);
+  }
+  if (g?.light) {
+    fx.flash = Math.max(fx.flash || 0, k);
+    fx.rush = .4 * k;
+  }
+  fx.dim = (fx.dim ?? 1) * (1 - s01(0, 1, S.dusk)) * (g && !g.light ? 1 - k : 1);
+  if (S.close) fx.dim *= 1 - s01(calm() ? 0 : .72, 1, S.close.k);
+  return fx;
+}
+
+function screen(dt) {
+  const scr = S.scr;
+  scr.step(dt);
+  if (scr.done) {
+    if (scr.done === 'again') attract();
+    else play(scr.done);
+    return;
+  }
+  const asp = wide() / high(), v = scr.view(asp), V = { cam: v.cam, x: 0, y: 0, w: 1, h: 1, objs: v.objs };
+  lines.begin(v.T);
+  V.lines = lines.view(v.cam, asp);
+  scr.lines(lines);
+  lines.end();
+  G.begin(v.T);
+  V.glass = G.view(v.cam, asp);
+  scr.glass(G);
+  G.end();
+  shade(v.fx, dt);
+  cams = [v.cam];
+  gfx.draw([V], v.T, v.fx, v.world);
+  hud.begin();
+  scr.words(hud);
+  snd.mood({ scene: S.phase, heat: 0, quasar: 0, focus: 0, act: S.g.act, cam: v.cam });
+  snd.bolts([]);
+  if (chan && ++S.n % 2 === 0) chan.postMessage(snapshot(V, v.world, v.fx));
+}
+
+// ---- part 5: the fight, the bots' run, the rides
+function fight(dt) {
+  const g = S.g, was = S, live = S.phase === 'play', duel = S.mode === 'duel', still = calm();
+  if (duel && (S.hitDone || S.close?.one)) S.fell += dt;
+  const broken = o => o.type === 'player' && S.fell > 0 ? { ...o, a: 0, f: Math.max(.001, 1 - S.fell / 1.25) } : o;
+  if (S.cine) {
+    const c = S.cine;
+    c.step(dt);
+    if (c.impact) {
+      S.flash = Math.max(S.flash, .3);
+      if (live) snd.play({ type: 'impact', at: S.cineOf.at });
+      S.held.forEach(apply);
+      S.held = [];
+      S.hitDone = true;
+    }
+    if (c.done) {
+      S.held.forEach(apply);
+      S.held = [];
+      const from = c.cam(wide() / high());
+      S.cine = null;
+      S.hitDone = false;
+      if (S.pending) {
+        S.pending = false;
+        over(from, S.cineOf.i || 0);
+        if (S !== was) return;
+      } else {
+        const blind = -(dot(nrm(from.F), nrm(from.E))) < .5;
+        S.back = { k: 0, from, blind, c, e: S.cineOf, dur: S.cineOf.kind === 'boss' ? .75 : .6 };
+      }
+    }
+  } else if (S.back) {
+    S.back.k += dt / S.back.dur;
+    if (S.back.k >= 1) S.back = null;
+  } else {
+    for (const bot of S.bots) bot.step(g, dt);
+    g.step(dt);
+    events();
+    if (S !== was) return;
+  }
+  if (S.want && !S.back && !S.cine) {
+    if (g.over || g.card > 0) S.want = false;
+    else if (g.players[0].cool <= 0) {
+      S.want = false;
+      g.press(0);
+      if (S.tapped) g.release(0);
+    }
+  }
+  if (S.intro) {
+    const I = S.intro;
+    I.t = ENTER - g.card;
+    if (I.skip >= 0) I.skip += dt;
+    if (g.card <= 0 || g.act !== 2 || I.skip > .34) S.intro = null;
+    else if (!I.seen && I.t > .8 && I.skip < 0) {
+      I.seen = true;
+      ripple(.55, g.bossAt());
+      shake(.45);
+    }
+  }
+  if (S.linger > 0) {
+    S.linger -= dt;
+    if (S.linger <= 0) cards.clear();
+  }
+  if (S.later && !S.cine && !S.back && !(S.linger > 0) && (duel || g.card <= 0)) {
+    const [text, o, i] = S.later;
+    S.later = null;
+    if (text !== 'Quasar' || g.quasar > 0) say(text, o, i);
+  }
+
+  const c = S.cine, slow = c || S.back ? .3 : g.over ? 1 : g.rate ?? 1, B = g.boss?.hp > 0 ? g.boss : null, p0 = g.players[0], quasar = g.quasar > 0;
+  S.sparks.step(dt * slow);
+  for (const p of S.pops) p.t += dt * (c ? .4 : 1);
+  S.pops = S.pops.filter(p => p.t < 1.15);
+  for (const d of decks) d.step(dt);
+  S.shown = Math.abs(p0.score - S.shown) < 1 ? p0.score : to(S.shown, c && !S.hitDone ? S.shown : p0.score, 12, dt);
+  S.focus = to(S.focus, live && !duel && p0.focusing && !c ? 1 : 0, 11, dt);
+  S.shake = Math.max(0, S.shake - 2.1 * dt);
+  S.punch = to(S.punch, S.kick, 24, dt);
+  S.kick = to(S.kick, 0, 13, dt);
+  S.shock = Math.max(0, S.shock - 1.5 * dt);
+  S.flash = to(S.flash, 0, 7, dt);
+  S.wave += dt * slow;
+  S.bump = to(S.bump, 0, 10, dt);
+  S.nova = Math.max(0, S.nova - (c || S.back ? 0 : .75 * dt));
+  S.heat = to(S.heat, g.boss ? quasar ? .5 : .2 + .2 * g.heat : quasar ? .75 : .8 * g.heat, 2.5, dt);
+  S.jet = to(S.jet, quasar && (!g.boss || B) ? 1 : 0, quasar ? 3 : 5, dt);
+  if (S.jet < .004 && !quasar) S.jet = 0;
+  S.palette = to(S.palette, duel ? 1 : Math.min(2, Math.max(0, g.act)), .9, dt);
+  const slain = g.boss?.hp <= 0, away = c || S.back || slain || g.over || (S.intro && S.intro.k > .06);
+  S.near = duel && c ? 0 : clamp(S.near + (away ? -dt / .14 : dt / .24), 0, 1);
+  S.home = s01(0, 1, S.near);
+  const up = decks.some(d => d.word?.t > 0 || d.leaf?.t > 0 && d.leaf.out < 0);
+  S.hush = to(S.hush, S.jet > .01 && live && !c && !S.back ? up ? 1 : .5 : 0, 9, dt);
+  for (const d of decks) d.ground = Math.max(S.jet, .6 * Math.min(1, 2 * S.nova));
+
+  const V = views();
+  const world = { heat: S.heat, jet: S.jet, wave: S.wave, palette: S.palette, nova: still || c || S.back ? 0 : S.nova, lit: .6, quiet: S.intro ? 1 - S.intro.k : 1, vault: 1, hush: S.hush };
+  const fx = { hurt: 0, shock: still ? 0 : S.shock, at: S.at, dim: 1, rush: 0, focus: S.focus, flash: still ? 0 : S.flash, rays: .1 };
+  const calmed = S.close ? 1 - s01(0, .35, S.close.k) : 1;
+  lines.begin(g.t);
+  G.begin(S.t);
+  if (c) {
+    const v = V[0], e = S.cineOf;
+    const near = q => len(sub(g.at(q), e.at)) < q.rad + .6;
+    const dead = g.things.find(q => q.flash > 0 && near(q));
+    v.cam = c.cam(v.asp);
+    fx.rush = c.rush;
+    S.dive = null;
+    v.objs = objects(g, e.i || 0, S.hitDone ? null : dead).map(o => S.hitDone ? broken(o) : o.type === 'boss' ? { ...o, f: 0 } : o.type === 'player' ? { ...o, a: 0 } : o);
+    if (!S.hitDone && e.kind !== 'boss' && e.kind !== 'player') {
+      v.objs.unshift({ type: COL[e.kind] ? e.kind : 'drifter', p: e.at, r: .7, c: COL[e.kind] || COL.drifter, f: 0, a: 0, pp: g.posOf(0), dir: nrm(sub(e.at, c.on(c.P, c.L - 2))) });
+    }
+    v.objs = v.objs.slice(0, 12);
+    v.lines = lines.view(v.cam, v.asp);
+    drawRide(lines, c, e.i || 0);
+    S.sparks.draw(lines);
+    if (live && S.home > .01 && !duel) {
+      v.glass = G.view(v.cam, v.asp);
+      playGlass(G, S, v, 0);
+      decks[0].glass(G, v.asp);
+    }
+  } else {
+    for (let i = 0; i < V.length; i++) {
+      const v = V[i];
+      v.objs = objects(g, S.close?.one ? S.close.i : i);
+      if (S.close?.one) v.objs = v.objs.map(broken);
+      if (S.close?.one) v.cam = dive(S.close.from, still ? 0 : S.close.k, true);
+      else {
+        v.cam = feel(g.cam(i));
+        if (S.intro) {
+          v.cam = approach(v.cam);
+          v.objs = v.objs.map(o => o.type === 'boss' ? o : { ...o, r: o.r * Math.max(.001, s01(2.5, 6, len(sub(o.p, v.cam.E)))) });
+        }
+        if (S.back) v.cam = flyBack(S.back, v.cam, S.back.k);
+        if (S.close && !still) v.cam = dive(v.cam, S.close.k);
+      }
+      if (!duel && live && g.card > 0 && g.act < 2) {
+        const b = decks[0].box(v.asp), grown = Math.max(.001, s01(.45, 0, g.card));
+        if (b) for (const o of v.objs) {
+          if (projectFast(v.cam, o.p[0], o.p[1], o.p[2], spot)) {
+            const r = 1.2 * o.r / Math.max(2, len(sub(o.p, v.cam.E))) * v.cam.focal, out = Math.max(Math.abs(spot[0] - b[0]) - b[2] / 2, Math.abs(spot[1] - b[1]) - b[3] / 2) - r;
+            o.r *= mix(grown, 1, s01(-.06, .04, out));
+          }
+        }
+      }
+      v.lines = lines.view(v.cam, v.asp);
+      if ((live || S.demo) && !g.over && S.home > .01) {
+        v.tr = g.trace(i);
+        drawTrace(lines, v.tr, i, { focus: S.focus, alpha: S.home });
+      }
+      const alpha = S.back || slain ? 0 : S.intro ? 1 : S.home;
+      drawBolts(lines, slain ? [] : g.bolts, S.back ? -1 : i, v.cam, alpha);
+      S.sparks.draw(lines, S.close?.one ? 0 : S.back ? s01(.5, 1, S.back.k) : 1);
+      if (duel) v.fx = { hurt: still || S.close?.one ? 0 : g.players[i].hurt * .7 * calmed, focus: 0, shock: S.seat === i ? fx.shock : 0 };
+      if (!S.back && !S.close?.one) {
+        v.glass = G.view(v.cam, v.asp);
+        if (S.home > .01) playGlass(G, S, v, i);
+        if (!S.close) {
+          decks[i].room(v.cam, v.objs);
+          decks[i].glass(G, v.asp);
+        }
+      }
+    }
+  }
+  if (S.back?.blind) fx.dim = 1 - .8 * s01(.1, .3, S.back.k) * (1 - s01(.42, .66, S.back.k));
+  if (!duel && !c) fx.hurt = still ? 0 : p0.hurt * calmed;
+  const b = V[0].objs.find(o => o.type === 'boss' && !(o.f > 0));
+  S.eyes = to(S.eyes, b && B ? clamp(b.open ?? 1, 0, 1) : 0, S.intro ? 5 : 1.6, dt);
+  S.stare = to(S.stare, b && B ? b.a : 0, S.intro ? 14 : 6, dt);
+  world.eyes = S.eyes * (.42 + .58 * S.stare);
+  fx.rays += .16 * S.stare;
+  if (S.eyes > .01 && g.boss) {
+    const p = g.bossAt();
+    if (projectFast(V[0].cam, p[0], p[1], p[2], spot)) {
+      const q = [.5 + spot[0] / V[0].cam.aspect / 2, .5 + spot[1] / 2], m = cams[0], z = Math.max(.1, -dot(m.E, m.F)), h = [clamp(.5 - dot(m.E, m.S) / z * m.focal / m.aspect / 2, -1, 2), clamp(.5 - dot(m.E, m.U) / z * m.focal / 2, -1, 2)], w = Math.max(s01(0, 1, S.eyes), s01(0, .4, S.intro?.k || 0));
+      fx.from = [mix(h[0], q[0], w), mix(h[1], q[1], w)];
+    }
+  }
+  world.bars = S.box * .11;
+  world.detail = S.intro ? .9 : c ? S.cineOf.kind === 'boss' ? .6 : .8 : g.boss && (S.back || S.nova > 0) ? .85 : S.jet > 0 || g.things.filter(q => q.flash > 0).length > 2 ? .9 : 1;
+  lines.end();
+  G.end();
+  cams = V.map(v => v.cam);
+  shade(fx, dt);
+  gfx.draw(V, g.t, fx, world);
+
+  hud.begin();
+  S.box = to(S.box, c ? 1 : 0, 10, dt);
+  if (S.box > .01) hud.letterbox(S.box);
+  if (!S.back && !S.close?.one && !(c && duel)) {
+    for (let i = 0; i < V.length; i++) {
+      const v = V[i];
+      if (S.home > .01) {
+        v.call = decks[i].box(v.asp);
+        playWords(hud, S, v, i);
+      }
+      hud.view(v, () => decks[i].words(hud));
+    }
+  }
+  if (c) ride(c, S.cineOf);
+  else if (S.back) ride(S.back.c, S.back.e, 1 - s01(0, .3, S.back.k));
+  if (S.demo && !c) sign();
+  snd.mood({ scene: c ? 'cine' : S.demo ? 'title' : g.boss ? 'boss' : 'play', heat: g.heat, quasar: g.quasar, focus: S.focus, act: g.act, cam: cams[0] });
+  snd.bolts(live && !c ? g.bolts : []);
+  if (chan && ++S.n % 2 === 0) chan.postMessage(snapshot(V[0], world, { ...fx, from: undefined }));
+}
+
+// ---- part 6: words over a ride, first-time work, the crowd's message, the picture, the hands, the loop
+function ride(c, e, a = 1) {
+  const chain = e.label === 'CHAIN' ? 'Chain of 4' : '', bent = e.bend >= 40, k = s01(.2, .45, c.t) * a;
+  if (k < .01) return;
+  const text = bent ? Math.round(c.degrees) + '°' : chain || LABEL[e.label] || (e.kind === 'boss' ? 'The last shot' : e.kind === 'player' ? 'The last hit' : 'Direct hit');
+  hud.say(text, -hud.a + .14, bent ? -.62 : -.68, bent ? .15 : .1, { align: 'left', alpha: k, even: bent, extra: .08, color: '#fff0d2', glow: hud.u * .02 });
+  if (bent) hud.say(chain ? 'degrees of bend, chain of 4' : 'degrees of bend', -hud.a + .145, -.725, .04, { align: 'left', alpha: k, color: '#ffd38a' });
+}
+
+function sign() {
+  const k = s01(.2, 1, S.t), a = hud.a;
+  hud.say('Event Horizon', 0, .8, Math.min(.085, .1 * a), { align: 'center', alpha: k, color: '#ffe0a0', extra: .1, nib: .22 });
+  hud.say('Light lies to you here', 0, .69, Math.min(.036, .05 * a), { align: 'center', alpha: k });
+  hud.say('Click to play', 0, -.86, Math.min(.056, .07 * a), { align: 'center', alpha: k * (calm() ? 1 : .8 + .2 * Math.sin(3 * S.t)), color: '#ffd38a' });
+}
+
+function NAMES() {
+  return [...ACTS.map(a => a.name), 'Choose one', 'Duel', 'Quasar', 'Shielded', 'From behind', 'Slingshot', 'Full circle', 'Comet', 'You were hit', 'Lost to the dark', 'It shields itself', 'It is falling', 'Destroyed', 'Chain of 2', 'Chain of 3', 'Chain of 4', 'Chain of 5', 'Chain of 6'];
+}
+
+let chores = null;
+function ready() {
+  if (chores === null) {
+    const g = new Game({ seed: 3 });
+    g.act = 1;
+    g.nextAct();
+    g.t += 3;
+    g.card = 0;
+    const asp = wide() / high(), cam = camera(.4, .17, 0, 0, asp);
+    const dress = [...Object.keys(PERKS), 'boss'].map((k, i) => ({ type: k === 'boss' ? 'boss' : 'perk', p: k === 'boss' ? [-6, 0, -3] : [0, i, 6], r: 1, c: COL[k], a: i / 3, open: 1, f: 0, pp: cam.E }));
+    const show = world => () => {
+      lines.begin(0);
+      const v = { cam, x: 0, y: 0, w: 1, h: 1, objs: [...dress, ...['drifter', 'volatile', 'warden', 'comet', 'diver', 'player'].map((type, i) => ({ type, p: [2 * i - 5, 2, 4], r: .8, c: COL[type] || COL.player0, a: 1, open: 0, f: i % 2 ? .5 : 0, pp: cam.E, dir: [1, 0, 0] }))], lines: lines.view(cam, asp) };
+      drawTrace(lines, g.trace(0), 0);
+      lines.end();
+      G.begin(0);
+      v.glass = G.view(cam, asp);
+      for (const style of [0, 2, 3, 4, 5]) G.window(style / 4 - .5, -.5, .05, .4, [1, 1, 1], { style });
+      G.end();
+      gfx.draw([v], 0, { dim: 0 }, world);
+    };
+    const words = f => () => { hud.begin(); f(); };
+    const small = s => words(() => { for (const h of [.031, .036, .038]) hud.say(s, 0, 0, h, { align: 'center' }); });
+    chores = [warmLenses, show({ palette: 2, eyes: 1, detail: .85 }), show({ palette: 2, eyes: 1, detail: .8 }), show({ palette: 2, eyes: 1, detail: .6 }), show({ jet: .5, detail: .9 }), show({ jet: .5, nova: .6, detail: .85 })];
+    for (const name of NAMES()) chores.push(() => Cards.warm(name));
+    for (const act of ACTS) for (const sentence of act.sub.match(/[^.]+\./g)) chores.push(small(sentence));
+    for (const [k, [a, b]] of Object.entries(PERKS)) {
+      chores.push(small(a), small(b), words(() => hud.sign(k, 50, 50, Math.max(13, .036 * hud.u))));
+    }
+    for (const s of ['Double score. Time is yours.', 'Minus 250. Shoot its shots down.', 'Heavy shots break through', 'Curve in from behind, or hold and release a heavy shot', 'Charging', 'Shoot it down', 'in a row', 'degrees of bend', 'Double score']) chores.push(small(s));
+    for (const h of [.084, .07, .05, .056, .053, .046, .15]) chores.push(words(() => hud.say('0123456789,', 0, 0, h, { align: 'center', even: h === .084 || h === .056 || h === .15, bevel: h > .054 || h === .05 })));
+    chores.push(words(() => { hud.eye(50, 50, .0275 * hud.u, 1); hud.eye(50, 50, .0275 * hud.u, 0); }));
+  }
+  chores.shift()?.();
+}
+
+function snapshot(v, world, fx) {
+  const g = S.g, c = S.cine;
+  return {
+    k: 'state', phase: S.phase, mode: S.mode, act: g.act, name: g.rules.name, bend: g.rules.bend, card: g.card, left: g.left, t: g.t, world, fx: { ...fx, hurt: 0, focus: 0 },
+    objs: S.scr ? [] : c ? v.objs : objects(g, -1), boss: g.boss && { hp: g.boss.hp, max: g.boss.max }, quasar: g.quasar,
+    cine: c ? { cam: v.cam, bolt: S.hitDone ? null : c.bolt(), deg: c.degrees } : null,
+    players: g.players.map((p, i) => ({ E: g.posOf(i), ang: g.angAt(i, g.t), lift: p.lift, mx: p.mx, my: p.my, aspect: p.aspect, score: p.score, hp: p.hp, combo: p.combo })),
+    bolts: g.bolts.map(({ id, owner, heavy, p }) => ({ id, owner, heavy, p })),
+    pops: S.pops.filter(p => !p.sent).map(p => { p.sent = true; return { at: p.at, kind: p.kind, pts: p.pts }; }),
+    winner: g.winner, board: board.top(), saved: S.scr?.saved || null
+  };
+}
+
+async function picture() {
+  const e = S.scr;
+  if (S.phase !== 'end' || e.out >= 0) return null;
+  e.shot = true;
+  let p;
+  try {
+    frame(0);
+    p = e.capture($('#gl'), $('#ov'));
+  } finally {
+    e.shot = false;
+  }
+  const b = await p;
+  if (!b) return null;
+  const url = URL.createObjectURL(b), a = document.createElement('a');
+  a.href = url;
+  a.download = 'event-horizon.png';
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 5000);
+  return b;
+}
+
+let last = [NaN, NaN];
+function early() { return S.phase === 'end' && S.t < .8; }
+
+function aimAt(e) {
+  if (e.type === 'pointermove' && e.clientX === last[0] && e.clientY === last[1]) return;
+  if (e.type === 'pointermove') last = [e.clientX, e.clientY];
+  S.idle = 0;
+  if (S.phase !== 'play') return;
+  if (e.type === 'pointermove' && e.pointerType === 'mouse' && !e.buttons && S.g.players[0].down) S.g.release(0);
+  S.g.aim(0, e.clientX / innerWidth * 2 - 1, 1 - e.clientY / innerHeight * 2);
+}
+
+function start() {
+  if (S.demo) pass(() => play('solo'), .3, true);
+  else S.scr?.choose?.('solo');
+}
+
+function down() {
+  if (S.phase === 'title') { start(); return; }
+  if (S.cine) { if (S.cine.k > .15) S.cine.skip(); return; }
+  if (S.phase !== 'play') return;
+  if (S.back) { S.want = true; S.tapped = false; return; }
+  if (S.intro && S.intro.skip < 0 && S.intro.t < 1.7) { S.intro.skip = 0; return; }
+  S.g.press(0);
+}
+
+function up() {
+  if (S.phase !== 'play') return;
+  if (S.want) S.tapped = true;
+  S.g.release(0);
+}
+
+$('#end').addEventListener('mousedown', e => { if (early()) e.preventDefault(); });
+$('#end').addEventListener('click', e => { if (early()) { e.preventDefault(); e.stopPropagation(); } }, true);
+window.addEventListener('pointermove', aimAt);
+window.addEventListener('pointerdown', e => {
+  if (!quiet()) snd.start();
+  aimAt(e);
+  if (!e.target.closest('button,form') && e.button === 0) down();
+});
+window.addEventListener('pointerup', up);
+window.addEventListener('pointercancel', up);
+window.addEventListener('blur', () => { up(); S.keys = {}; });
+$('#pic').onclick = e => {
+  if (e.detail !== 0) e.currentTarget.blur();
+  picture().catch(console.error);
+};
+window.addEventListener('keydown', e => {
+  S.idle = 0;
+  if (e.key === 'Escape') {
+    if (S.phase !== 'title' || S.demo) home();
+    return;
+  }
+  if (e.target.matches?.('input') || e.metaKey || e.ctrlKey || e.altKey) return;
+  const button = e.target.closest?.('button');
+  if (S.phase === 'end' && S.scr.wantsInitials && !(button && (e.key === ' ' || e.key === 'Enter'))) {
+    if (S.t > .8 && !(e.repeat && e.key === 'Enter') && S.scr.type(e.key)) e.preventDefault();
+    return;
+  }
+  const k = e.key.toLowerCase();
+  if (e.repeat && 'mfc'.includes(k)) return;
+  if (k === 'm') { sound(quiet()); return; }
+  if (k === 'f') {
+    if (document.fullscreenElement) document.exitFullscreen();
+    else document.documentElement.requestFullscreen?.();
+    return;
+  }
+  if (k === 'c') { open('crowd.html', 'crowd', 'popup,width=1280,height=720'); return; }
+  if (!e.repeat && !button && (k === 'enter' || k === ' ')) {
+    if (S.phase === 'title') { start(); return; }
+    if (S.phase === 'end' && !early()) { S.scr.leave(); return; }
+  } else if (S.demo && !e.repeat && k.length === 1) { start(); return; }
+  if (S.phase === 'play' && S.mode === 'duel') {
+    S.keys[e.key] = true;
+    if (e.key === 'Enter' && !e.repeat) {
+      if (S.cine) S.cine.skip();
+      else S.g.press(1);
+    }
+    if (e.key.startsWith('Arrow')) e.preventDefault();
+  }
+});
+window.addEventListener('keyup', e => {
+  delete S.keys[e.key];
+  if (e.key === 'Enter' && S.mode === 'duel') S.g.release(1);
+});
+window.addEventListener('contextmenu', e => e.preventDefault());
+
+snd.mute(quiet());
+attract();
+let then = performance.now(), bad = 0;
+function loop(now) {
+  requestAnimationFrame(loop);
+  const raw = now - then;
+  then = now;
+  if (EH.hold) return;
+  try {
+    frame(Math.min(.05, raw / 1000), raw);
+    bad = Math.max(0, bad - .01);
+  } catch (error) {
+    console.error(error);
+    bad++;
+    if (bad > 5) { bad = 0; attract(); }
+  }
+}
+const EH = globalThis.EH = {
+  hold: false,
+  get S() { return S; },
+  get title() { return S.phase === 'title' && !S.demo ? S.scr : null; },
+  get end() { return S.phase === 'end' ? S.scr : null; },
+  gfx, lines, G, snd, hud, decks, board, Bot, frame, play, attract, rehearse, finish, over, picture,
+  get chores() { return chores ? chores.length : -1; }
+};
+requestAnimationFrame(loop);
+if ('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').catch(() => {});

@@ -1,0 +1,23 @@
+:root { --ink: #f4e8d2; --soft: #f4e8d2b8; --gilt: #e9bd74; font: 18px/1.45 "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif; color: var(--ink); background: #000; }
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; overflow: hidden; background: #000; -webkit-user-select: none; user-select: none; }
+canvas { position: fixed; inset: 0; width: 100%; height: 100%; touch-action: none; }
+#ov { pointer-events: none; }
+body[data-phase=play] { cursor: none; }
+h1, h2, h3, p, dl, dd, ol { margin: 0; }
+/* Canvas words have matching assistive text. */
+.unseen { position: fixed; left: 0; top: 0; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; pointer-events: none; }
+/* Real controls sit beneath their drawn windows. */
+button, input { position: fixed; left: -99px; top: 0; width: 44px; height: 44px; margin: 0; padding: 0; border: 0; border-radius: 0; background: none; color: transparent; font-size: 16px; -webkit-tap-highlight-color: transparent; }
+button { cursor: pointer; }
+button:focus, input:focus { outline: 0; }
+input { caret-color: transparent; text-align: center; text-transform: uppercase; -webkit-user-select: text; user-select: text; }
+input::selection { background: none; color: transparent; }
+input:disabled { visibility: hidden; }
+body:not([data-phase=title]) #title button, body:not([data-phase=end]) #end :is(button,input) { visibility: hidden; }
+/* Keep keyboard focus visible in forced-colors mode. */
+@media (forced-colors: active) {
+  button:focus-visible, input:focus-visible { outline: 3px solid Highlight; }
+}
+/* Show this only when the browser cannot draw the game. */
+#fail:not(:empty) { position: fixed; inset: 0; z-index: 9; display: grid; place-content: center; padding: 8vmin; text-align: center; text-wrap: balance; font-size: clamp(20px, 2.6vmin, 30px); color: var(--ink); background: radial-gradient(circle at 50% 42%, #000 0 11vmin, #e9bd74 11.2vmin 11.5vmin, #2a1420 11.8vmin, #0a0510 30vmin, #000 70vmin); padding-top: 58vmin; }
