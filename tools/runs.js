@@ -12,8 +12,8 @@ export function run(seed, mode, skill, hz = 60) {
       if (e.type === 'perk') s.perks.push(e.perk); if (e.type === 'cine') s.cineBends.push([e.kind, e.label, e.bend]);
     }
     s.acts[act] += g.players[0].score - before; if (g.rate < .5) s.slow++;
-    // time with nothing at all to shoot, in world seconds
-    if (mode === 'solo' && !g.over && !g.nova && g.targets(0).length === 0 && g.phase === 'act') bare += g.t - was; else bare = 0; was = g.t; s.empty = Math.max(s.empty, bare);
+    // time with nothing at all to shoot, in world seconds (not counted: the breath in which the boss changes)
+    if (mode === 'solo' && !g.over && !g.nova && g.targets(0).length === 0 && g.phase === 'act' && !(g.boss?.form === 1 && g.boss.safe > 0)) bare += g.t - was; else bare = 0; was = g.t; s.empty = Math.max(s.empty, bare);
     s.maxBolts = Math.max(s.maxBolts, g.bolts.length); s.maxThings = Math.max(s.maxThings, g.things.length + (g.boss ? 1 : 0));
   }
   s.frames = n; return { g, secs: n / hz, world: g.t, ev: s.ev, s };

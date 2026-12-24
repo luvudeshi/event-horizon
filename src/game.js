@@ -11,11 +11,11 @@ export const ACTS = [
 const DUEL = { name: 'Duel', sub: 'First to five hits.', len: 75, bend: 1.7, trace: .6, assist: .018 };
 export const PERKS = { split: 'Three-way shot', blast: 'Every kill explodes', echo: 'Shots repeat', lens: 'Longer trace' };
 
-const CARD = 2.1, PICK = 6, RELOAD = .28, BODY = .95, FULL = 8, SLOW = .22, FREEZE = .05, HOLD = .18, FOCUS_TIME = 1.8;
+const CARD = 2.1, PICK = 6, RELOAD = .28, BODY = .95, FULL = 8, MOST = 12, SLOW = .22, FREEZE = .05, HOLD = .18, FOCUS_TIME = 1.8;
 const HEAVY_COST = .45, HEAVY_RAD = .4, FRONT = Math.cos(70 / 57.2958), REEL = 2.1, QUASAR = 7, BLAST = 2.6, CINE_GAP = 11, BOSS_HP = 8;
-const SEATS = [.17, .52, .10], BOSS_RAD = [1.9, 1.7], FORM_HP = 6, FORM_SAFE = 2.1, FORM_REEL = .75, FORM_LEFT = 16;
-const FEATHER = { charge: 1.7, gap: .22, life: 1.9, rad: .9, heavy: 1.4 }, FALL = 6.6, MERGE = 4.6, RINGS = [3.6, 4.6, 6.4];
-const LIT = [[.42, .11], [.9, .035], [1.12, .06]];
+const SEATS = [.17, .52, .10], BOSS_RAD = [1.9, 1.7], FORM_HP = 5, FORM_SAFE = 2.1, FORM_REEL = .75, FORM_LEFT = 16;
+const FEATHER = { charge: 2.4, gap: .22, life: 1.9, rad: .9, heavy: 1.4 }, FALL = 6.6, MERGE = 4.6, RINGS = [3.6, 4.6, 6.4];
+const LIT = [[.4, .1], [.86, .03], [1.06, .035]];
 const KIND = {
   drifter: { rad: .68, pts: 100 }, volatile: { rad: .74, pts: 120 }, warden: { rad: .9, pts: 200 },
   comet: { rad: .76, pts: 400 }, diver: { rad: .7, pts: 220 }, perk: { rad: 1.1, pts: 0 }, boss: { rad: BOSS_RAD[0], pts: 500 },
@@ -131,11 +131,11 @@ export class Game {
     const age = t - o.born;
     if (o.type === 'bell') {
       const { n, s, u } = this.seat(t);
-      return add(add(mul(s, o.side * 4.3 + .45 * Math.sin(age * .9)), u, 1.75 + 4 * (1 - smooth(age / .8))), n, -.5);
+      return add(add(mul(s, o.side * 4.7 + .45 * Math.sin(age * .9)), u, 1.9 + 4 * (1 - smooth(age / .8))), n, -.5);
     }
     if (o.type === 'drifter' && o.bell) {
       const { s, u } = this.seat(t), q = this.at(o.bell, t), f = o.a + o.w * age;
-      return add(add(q, s, Math.cos(f) * 2.4), u, Math.sin(f) * 2.1);
+      return add(add(q, s, Math.cos(f) * 2.1), u, Math.sin(f) * 1.9);
     }
     if (o.type === 'warden') {
       const { n, s, u } = this.seat(t), off = o.off + o.sway * Math.sin(age * o.w), f = o.a + o.spin * age, k = Math.sin(off) * o.r;
@@ -304,9 +304,10 @@ export class Game {
   }
 
   cluster(n, hearts = 1) {
+    if (this.free() < 1) return;
     const o = this.orbit(5.2, 6.4, 3);
     this.put('volatile', o);
-    if (hearts > 1) this.put('volatile', { ...o, a: o.a + 3 / o.r });
+    if (hearts > 1 && this.free() > 0) this.put('volatile', { ...o, a: o.a + 3 / o.r });
     let placed = 0;
     for (const [x, y] of [[1, 0], [-1, 0], [0, 1], [0, -1], [2, 0], [-2, 0]]) {
       if (placed >= n || !this.room()) break;
@@ -317,6 +318,7 @@ export class Game {
   }
 
   warden() {
+    if (this.free() < 1) return;
     const others = this.live().filter(o => o.type === 'warden');
     if (others.length > 1) return;
     const other = others[0];
@@ -328,7 +330,8 @@ export class Game {
   }
 
   comet() {
-    const { n, s, u } = this.seat(this.t), up = this.rand() < .7 ? .95 : -.95;
+    if (this.free() < 1) return;
+    const { n, s, u } = this.seat(this.t), up = this.rand() < .7 ? .7 : -.8;
     this.put('comet', {
       r: 5 + this.rand(), life: 5.2, side: this.rand() < .5 ? -1 : 1,
       m: add(mul(n, Math.cos(up)), u, Math.sin(up)), s
@@ -336,6 +339,7 @@ export class Game {
   }
 
   diver() {
+    if (this.free() < 1) return;
     const o = this.orbit(7, 8);
     this.put('diver', { ...o, w: Math.sign(o.w), life: 7, inc: o.inc * .7 });
   }
@@ -344,7 +348,7 @@ export class Game {
 
   room() {
     const live = this.live(), beads = live.filter(o => o.type === 'bead').length;
-    return this.small().length < FULL - Math.ceil(beads / 2) - (live.some(o => o.type === 'bell') ? 1 : 0);
+    return this.free() > 0 && this.small().length < FULL - Math.ceil(beads / 2) - (live.some(o => o.type === 'bell') ? 1 : 0);
   }
 
   bell() {
@@ -363,17 +367,19 @@ export class Game {
   }
 
   pieces() {
-    if (this.act === 0 && this.shown === 0 && this.left <= 9) {
+    if (this.act === 0 && this.shown === 0 && this.left <= 9 && this.free() >= 4) {
       this.shown = 1;
       this.bell();
-    } else if (this.act === 1 && this.shown === 0 && this.left <= 23) {
+    } else if (this.act === 1 && this.shown === 0 && this.left <= 23 && this.free() >= 6) {
       this.shown = 1;
       this.rosary();
-    } else if (this.act === 1 && this.shown === 1 && this.left <= 12 && !this.live().some(o => o.type === 'bead')) {
+    } else if (this.act === 1 && this.shown === 1 && this.left <= 12 && this.left > 5 && this.free() >= 4 && !this.live().some(o => o.type === 'bead')) {
       this.shown = 2;
-      if (this.left > 5) this.bell();
+      this.bell();
     }
   }
+
+  free() { return MOST - this.things.length - (this.boss && this.boss.hp > 0 ? 1 : 0); }
 
   spawnWave() {
     const n = this.wave++;
@@ -708,7 +714,7 @@ export class Game {
     if (B.charge >= 1) {
       B.charge = 0;
       if (B.form === 1) {
-        B.volley = 3 + Math.min(2, B.thrown);
+        B.volley = 3 + Math.min(1, B.thrown);
         B.count = B.volley;
         B.thrown++;
       } else B.volley = B.phase === 2 ? 3 : 1;
@@ -807,6 +813,7 @@ export class Game {
         this.left = Math.max(this.left, FORM_LEFT);
         this.bossMove(2, 1.9);
         this.clear();
+        this.gap = 0;
         this.emit('bossphase', { phase });
         this.emit('bossform', { at });
       } else {
@@ -1059,11 +1066,13 @@ export class Game {
     o.hits = hits;
     o.rung = 0;
     const r = RINGS[2 - hits];
-    if (hits === 0) this.kill(b, o, false);
-    else {
+    if (hits === 0) {
+      this.kill(b, o, false);
+      this.glow(4);
+    } else {
       this.award(b, 'bell', 150, '', q);
       this.hitStop(.05);
-      this.glow(4);
+      this.glow(1);
     }
     this.emit('bell', { at: q, left: hits, r });
     this.shatter(b, q, r, false);
@@ -1151,8 +1160,8 @@ export class Bot {
     const near = q => T.filter(o => o !== q && !['boss', 'bead', 'bell', 'feather'].includes(o.kind) && len(sub(o.at(0), q.at(0))) < 2.6).length;
     let top = 0, best;
     for (const q of T) {
-      let w = q.kind === 'feather' ? 3.4 : q.kind === 'bell' ? 1.7 : q.kind === 'bead' ? 1.1 + .3 * (6 - g.rings.find(r => r.id === q.thing.ring).left) : q.kind === 'volatile' ? 1.1 + .7 * near(q) : q.kind === 'comet' ? 2 : q.kind === 'diver' ? 1.8 : q.kind === 'warden' ? can ? 1.7 : .5 + .5 * this.skill : 1;
-      if (q.kind === 'boss') w = g.boss.form === 1 ? 2.6 : g.boss.shield > .5 ? can ? 4 : .3 + .5 * this.skill : g.boss.charge > .35 ? 4 : 1.6;
+      let w = q.kind === 'feather' ? 2.6 : q.kind === 'bell' ? 1.7 : q.kind === 'bead' ? 1.1 + .3 * (6 - g.rings.find(r => r.id === q.thing.ring).left) : q.kind === 'volatile' ? 1.1 + .7 * near(q) : q.kind === 'comet' ? 2 : q.kind === 'diver' ? 1.8 : q.kind === 'warden' ? can ? 1.7 : .5 + .5 * this.skill : 1;
+      if (q.kind === 'boss') w = g.boss.form === 1 ? 4 : g.boss.shield > .5 ? can ? 4 : .3 + .5 * this.skill : g.boss.charge > .35 ? 4 : 1.6;
       w *= .4 + this.rand();
       if (w > top) { top = w; best = q; }
     }
