@@ -1,5 +1,6 @@
 import test from 'node:test'; import assert from 'node:assert/strict';
 import { Fall, OPEN, MERGE } from '../src/fall.js'; import { camera, len } from '../src/physics.js'; import { Sparks } from '../src/particles.js'; import { Board } from '../src/board.js'; import { Game, Bot } from '../src/game.js';
+import { HOUR } from '../src/twin.js';
 const all = x => Object.values(x).flat(9).every(v => typeof v === 'object' && v ? all(v) : typeof v !== 'number' || Number.isFinite(v));
 const cam = camera(.4, .1), at = [4.6, .8, 2.1], fresh = () => ({ heat: .3, quiet: 1, vault: .5, lit: .6, blaze: 0, palette: 2 });
 test('the dying eye slides aside and the second hole opens there, swings wide, then falls in ever faster', () => {
@@ -22,5 +23,5 @@ test('splinters near the second hole are swallowed by it, and without one nothin
 test('a press takes a won run to the merge, and the day remembers the win', () => {
   const m = new Map(), b = new Board({ getItem: k => m.get(k) ?? null, setItem: (k, v) => m.set(k, v) }); assert.equal(b.won(), false); b.win(); assert.equal(b.won(), true); assert.deepEqual(b.top(), []); b.add('abc', 5); assert.equal(b.won(), true);
   const g = new Game({ seed: 7919 }), bot = new Bot(0, 31, .9); for (let i = 0; i < 12000 && g.fall === null; i++) { bot.step(g, 1 / 60); g.step(1 / 60); g.drain(); }
-  assert.notEqual(g.fall, null); assert.ok(g.boss.fell.every(Number.isFinite)); assert.equal(g.skipFall(), false); while (g.fall < 1.2) g.step(1 / 60); assert.equal(g.skipFall(), true); assert.equal(g.fall, MERGE); assert.equal(g.over, false);
+  assert.notEqual(g.fall, null); assert.ok(g.boss.fell.every(Number.isFinite)); assert.equal(g.skipFall(), false); while (g.fall < 1.2) g.step(1 / 60); assert.equal(g.skipFall(), true); assert.equal(g.fall, HOUR.merge); assert.equal(g.over, false);
 });

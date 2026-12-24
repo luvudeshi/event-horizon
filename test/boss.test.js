@@ -197,7 +197,7 @@ test('dive and lunge movement consume no game RNG draws', () => {
 
 test('the bot delays preference for the hidden seraph and never charges a heavy shot at it', () => {
   const at = () => [0, 0, 7], g = {
-    mode: 'solo', t: 0, rules: { bend: 0 }, players: [{ focus: 1, aspect: 1.7 }],
+    mode: 'solo', t: 0, fall: null, rules: { bend: 0 }, players: [{ focus: 1, aspect: 1.7 }],
     boss: { form: 0, shield: 0, charge: 0, dive: { t: 1 } },
     posOf: () => [0, 0, 13], angAt: () => 0, liftAt: () => 0,
     bossHides() { return this.boss.dive.t > .77 && this.boss.dive.t < 4.9; },
@@ -236,13 +236,13 @@ test('nothing hurts the seraph while its card shows', () => {
   advance(g, 1.2); assert.equal(g.card, 0); assert.ok(g.targets(0).some(T => T.kind === 'boss' && T.rad === g.bossRad()));
 });
 const dead = () => { const g = second(1); g.boss.hp = 1; g.boss.safe = 0; g.press(0); advance(g, .6); assert.ok(g.players[0].focusing); g.quasar = 5; g.heat = 1; const ev = wound(g); return [g, ev]; };
-test('the fall: 6.6 seconds, no shots, no slow time, then the end', () => {
+test('the fall: no shots until the dance, 18.1 seconds in all, then the end', () => {
   const [g, ev] = dead(); assert.equal(types(ev, 'bossdown').length, 1); assert.equal(types(ev, 'cine')[0].kind, 'boss'); assert.ok(!g.over && g.fall > 0 && !g.players[0].focusing); assert.equal(g.quasar, 0);
-  const at = g.bossAt(), shots = g.players[0].shots; assert.deepEqual(at, types(ev, 'bossdown')[0].at); let real = 0, last = g.fall; while (!g.over) { assert.equal(g.press(0), false); assert.equal(g.release(0), false); g.step(1 / 60); real += 1 / 60; assert.ok(g.fall >= last && real < 8); last = g.fall; assert.deepEqual(g.bossAt(), at); if (!g.over) assert.ok(g.nova > 0); }
-  assert.ok(g.fall >= 6.6 && g.fall < 6.7 && real > 6.3); assert.equal(g.players[0].shots, shots); assert.equal(g.winner, 0);
+  const at = g.bossAt(), shots = g.players[0].shots; assert.deepEqual(at, types(ev, 'bossdown')[0].at); let real = 0, last = g.fall; while (!g.over) { if (!g.dance) { assert.equal(g.press(0), false); assert.equal(g.release(0), false); } g.step(1 / 60); real += 1 / 60; assert.ok(g.fall >= last && real < 19); last = g.fall; assert.deepEqual(g.bossAt(), at); if (!g.over) assert.ok(g.nova > 0); }
+  assert.ok(g.fall >= 18.1 && g.fall < 18.2 && real > 17.7); assert.equal(g.players[0].shots, shots); assert.equal(g.winner, 0);
 });
 test('the fall can be skipped to the merge, once it has begun', () => {
-  const [g] = dead(); assert.equal(g.skipFall(), false); while (g.fall < 1) g.step(1 / 60); assert.equal(g.skipFall(), true); assert.equal(g.fall, 4.6); assert.equal(g.skipFall(), false); assert.ok(!g.over); advance(g, 2.2); assert.ok(g.over); assert.equal(g.skipFall(), false);
+  const [g] = dead(); assert.equal(g.skipFall(), false); while (g.fall < 1) g.step(1 / 60); assert.equal(g.skipFall(), true); assert.equal(g.fall, 16.1); assert.equal(g.skipFall(), false); assert.ok(!g.over); advance(g, 2.2); assert.ok(g.over); assert.equal(g.skipFall(), false);
   const h = new Game({ seed: 3 }); assert.equal(h.fall, null); assert.equal(h.skipFall(), false);
 });
 test('the boss never jumps, and stays out of the hole and off the camera', () => {

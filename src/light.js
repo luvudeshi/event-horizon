@@ -1,5 +1,5 @@
 // Draw curved-space light paths, shot trails, and the closing ride.
-import { projectFast } from './lines.js';
+import { leapt, projectFast } from './lines.js';
 import { nrm, cross, dot, mul, sub, clamp } from './physics.js';
 
 // 1. Constants, colours, small helpers
@@ -120,12 +120,13 @@ function dab(cam, x, y, z, s, close) {
   let l = length3(ex, ey, ez);
   if (l === 0) l = 1;
   const far = c < .07 * r;
+  const leap = leapt();
 
   if (pen) {
     const i = (n - 1) * F;
     const d = Math.hypot(A[0] - raw[i], A[1] - raw[i + 1]);
     // Split when the path crosses the far side of the lens or jumps on screen.
-    if ((far && back && (ex * side[0] + ey * side[1] + ez * side[2]) / l < .2) || d > .5) cut();
+    if (leap || (!cam.twin && far && back && (ex * side[0] + ey * side[1] + ez * side[2]) / l < .2) || d > .5) cut();
   }
 
   side[0] = ex / l;

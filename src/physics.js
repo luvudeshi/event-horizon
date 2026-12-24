@@ -45,8 +45,21 @@ export function mouseFor(ang, lift, aspect, d) {
 }
 
 // Semi-implicit Euler updates velocity before position, preserving the game's fixed-step shot paths.
-export function stepBolt(b, bend, h = STEP) {
+export function stepBolt(b, bend, h = STEP, two = null) {
   const p = b.p, v = b.v, r = Math.hypot(p[0], p[1], p[2]);
+  if (two) {
+    const q = two.p, m = two.m, dx = p[0] - q[0], dy = p[1] - q[1], dz = p[2] - q[2];
+    const n = Math.hypot(dx, dy, dz);
+    if (1 / r + m / n > 1) return 0;
+    const dt = h * Math.sqrt(Math.max(.05, 1 - 1 / r - m / n));
+    const lx = p[1] * v[2] - p[2] * v[1], ly = p[2] * v[0] - p[0] * v[2], lz = p[0] * v[1] - p[1] * v[0];
+    const k = -1.5 * bend * (lx * lx + ly * ly + lz * lz) / r ** 5 * dt;
+    const ax = dy * v[2] - dz * v[1], ay = dz * v[0] - dx * v[2], az = dx * v[1] - dy * v[0];
+    const j = -1.5 * bend * m * (ax * ax + ay * ay + az * az) / n ** 5 * dt;
+    v[0] += p[0] * k + dx * j; v[1] += p[1] * k + dy * j; v[2] += p[2] * k + dz * j;
+    p[0] += v[0] * dt; p[1] += v[1] * dt; p[2] += v[2] * dt;
+    return r;
+  }
   const dt = h * Math.sqrt(Math.max(.05, 1 - 1 / r));
   const lx = p[1] * v[2] - p[2] * v[1], ly = p[2] * v[0] - p[0] * v[2], lz = p[0] * v[1] - p[1] * v[0];
   const k = -1.5 * bend * (lx * lx + ly * ly + lz * lz) / r ** 5 * dt;
@@ -58,11 +71,11 @@ export function stepBolt(b, bend, h = STEP) {
 const ended = (r, b) => r < 1 || r > 26 && dot(b.p, b.v) > 0;
 
 // Both samplers use the same fixed-step trajectory so nearest points and first contacts agree.
-export function closest(from, dir, bend, posAt, tmax = 2.6) {
+export function closest(from, dir, bend, posAt, tmax = 2.6, two = null) {
   const b = { p: [...from], v: mul(dir, SPEED) };
   let best = { dist: Infinity, t: 0, miss: [0, 0, 0] };
   for (let t = 0; t < tmax; t += STEP) {
-    const r = stepBolt(b, bend);
+    const r = stepBolt(b, bend, STEP, two && two(t));
     if (ended(r, b)) break;
     const miss = sub(posAt(t), b.p), dist = len(miss);
     if (dist < best.dist) best = { dist, t, miss };
@@ -70,10 +83,10 @@ export function closest(from, dir, bend, posAt, tmax = 2.6) {
   return best;
 }
 
-export function contact(from, dir, bend, posAt, rad, tmax = 2.6) {
+export function contact(from, dir, bend, posAt, rad, tmax = 2.6, two = null) {
   const b = { p: [...from], v: mul(dir, SPEED) };
   for (let n = 1; n * STEP < tmax; n++) {
-    const t = n * STEP, r = stepBolt(b, bend);
+    const t = n * STEP, r = stepBolt(b, bend, STEP, two && two(t - STEP));
     if (ended(r, b)) return null;
     if (len(sub(posAt(t), b.p)) < rad) return { t, p: [...b.p], v: [...b.v] };
   }
@@ -85,13 +98,13 @@ export function headOn(v, at, to) {
 }
 
 // Each correction points toward the miss perpendicular to the shot, reducing lateral error at its range.
-export function refine(from, dir, bend, posAt, iters = 6, goal = .15) {
-  let best = { ...closest(from, dir, bend, posAt), dir: nrm(dir) }, gain = 1;
+export function refine(from, dir, bend, posAt, iters = 6, goal = .15, two = null) {
+  let best = { ...closest(from, dir, bend, posAt, 2.6, two), dir: nrm(dir) }, gain = 1;
   for (let i = 0; i < iters && best.dist > goal; i++) {
     const travelled = Math.max(2, best.t * SPEED);
     const side = sub(best.miss, mul(best.dir, dot(best.miss, best.dir)));
     const candidate = nrm(add(best.dir, side, gain / travelled));
-    const next = closest(from, candidate, bend, posAt);
+    const next = closest(from, candidate, bend, posAt, 2.6, two);
     if (next.dist < best.dist) best = { ...next, dir: candidate };
     else gain *= .45;
   }
@@ -99,14 +112,14 @@ export function refine(from, dir, bend, posAt, iters = 6, goal = .15) {
 }
 
 // The direct aim is tried first; the small polar fan then catches paths that must wrap around the horizon.
-export function solve(from, bend, posAt, spin = 0) {
+export function solve(from, bend, posAt, spin = 0, two = null) {
   const n = nrm(mul(from, -1)), a = nrm(cross(n, UP)), b = cross(a, n);
-  let best = refine(from, nrm(sub(posAt(.8), from)), bend, posAt, 8);
+  let best = refine(from, nrm(sub(posAt(.8), from)), bend, posAt, 8, .15, two);
   if (best.dist > .3) {
     for (let ring = 0; ring <= 2 && best.dist > .3; ring++) for (let i = 0; i < 8 && best.dist > .3; i++) {
       const th = spin + i * Math.PI / 4, w = .26 + ring * .11;
       const dir = nrm(add(add(n, a, Math.cos(th) * w), b, Math.sin(th) * w));
-      const next = refine(from, dir, bend, posAt, 8);
+      const next = refine(from, dir, bend, posAt, 8, .15, two);
       if (next.dist < best.dist) best = next;
     }
   }

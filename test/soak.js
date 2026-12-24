@@ -10,7 +10,7 @@ export function soak(base, n) {
       const t0 = g.t; g.step(dt); assert.ok(g.t >= t0 && g.rate >= .05 && g.rate <= 1);
       for (const e of g.drain()) { events++; assert.ok(fine(e), e.type); if (e.type === 'cine') { if (e.kind !== 'boss' || e.label === 'BACKSTAB' && !g.nova) cineGap = Math.min(cineGap, g.t - last); last = g.t; } }
       maxThings = Math.max(maxThings, g.things.length); maxBolts = Math.max(maxBolts, g.bolts.length); const p = g.players[0]; assert.ok(p.focus >= 0 && p.focus <= 1 && p.score >= 0 && g.heat >= 0 && g.heat <= 1 && fine(p.score));
-      const me = g.posOf(0); for (const o of g.things) { const q = g.at(o); assert.ok(q.every(Number.isFinite)); assert.ok(o.flash >= 0 && o.flash <= 1); near = Math.min(near, len(sub(q, me))); if (o.type !== 'diver') deep = Math.min(deep, len(q)); if (!seen.has(o.id)) { seen.add(o.id); starts = Math.min(starts, len(q)); } }
+      const me = g.posOf(0); for (const o of g.things) { const q = g.at(o); assert.ok(q.every(Number.isFinite)); assert.ok(o.flash >= 0 && o.flash <= 1); near = Math.min(near, len(sub(q, me))); if (o.type !== 'diver' && o.type !== 'plume' && !o.moon) deep = Math.min(deep, len(q)); if (!seen.has(o.id)) { seen.add(o.id); if (!o.moon) starts = Math.min(starts, len(q)); } }
       for (const x of g.bolts) assert.ok(fine(x.p) && fine(x.v));
     }
     assert.ok(g.over); assert.ok(g.paths.length <= 160 && g.paths.every(x => fine(x.pts))); assert.equal(g.bolts.length + g.things.length + g.echoes.length + g.fuses.length, 0);

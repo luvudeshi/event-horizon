@@ -9,6 +9,7 @@ import { COL, objects } from './scene.js';
 import { drawBolts, drawRide, drawWay, sculpture, clearBolts } from './light.js';
 import { Game, Bot } from './game.js';
 import { camera, aimDir, stepBolt, focalFor, mul, nrm, add, cross, dot, clamp, len, sub, SPEED } from './physics.js';
+import { HOUR } from './twin.js';
 
 const $ = q => document.querySelector(q), chan = typeof BroadcastChannel !== 'undefined' ? new BroadcastChannel('event-horizon') : null, hud = new Hud($('#ov')), board = new Board(), num = n => Math.round(n).toLocaleString('en-US');
 let gfx, lines, G;
@@ -16,15 +17,15 @@ try { gfx = new Renderer($('#gl')); lines = new Lines(gfx.gl); G = new Glass(gfx
 catch (e) { $('#fail').textContent = 'This screen needs a browser with WebGL 2. ' + e.message; throw e; }
 $('#gl').addEventListener('webglcontextrestored', () => { lines.init(gfx.gl); G.init(gfx.gl); });
 
-const PANE = [[1, .05, .05], [.05, .2, 1], [.02, .8, .36], [.42, .12, .95]], AMBER = [1, .56, .12], COBALT = [.05, .2, 1], GILT = '#ffd38a', MOON = '#c9d4f4', FOOT = -.905, LEN = [15, 28, 45], ORDER = ['first', 'second', 'third', 'fourth', 'fifth', 'sixth', 'seventh', 'eighth', 'ninth', 'tenth'], MERGE = 4.6;
+const PANE = [[1, .05, .05], [.05, .2, 1], [.02, .8, .36], [.42, .12, .95]], AMBER = [1, .56, .12], COBALT = [.05, .2, 1], GILT = '#ffd38a', MOON = '#c9d4f4', FOOT = -.905, LEN = [15, 28, 45], ORDER = ['first', 'second', 'third', 'fourth', 'fifth', 'sixth', 'seventh', 'eighth', 'ninth', 'tenth'], MERGE = HOUR.merge;
 const to = (a, b, rate, dt) => a + (b - a) * (1 - Math.exp(-rate * dt)), s01 = (a, b, x) => { x = clamp((x - a) / (b - a), 0, 1); return x * x * (3 - 2 * x); };
 
 const still = matchMedia('(prefers-reduced-motion: reduce)');
-let M = null, at = -1e9, trails = new Map(), flying = [], paths = [], pops = [], T = 0, endT = 0, shown = 0, view = null, asked = 0, was = '', said = '', since = 0, demo = null, wake = [], news = null, rest = null;
+let M = null, at = -1e9, trails = new Map(), flying = [], paths = [], pops = [], T = 0, endT = 0, shown = 0, view = null, asked = 0, was = '', said = '', since = 0, demo = null, wake = [], news = null;
 const sparks = new Sparks(1200);
 
 function wipe() {
-  trails.clear(); flying = []; pops = []; paths = []; wake = []; news = null; rest = null; sparks.clear(); clearBolts(lines); shown = 0;
+  trails.clear(); flying = []; pops = []; paths = []; wake = []; news = null; sparks.clear(); clearBolts(lines); shown = 0;
 }
 
 function take(m) {
@@ -129,10 +130,11 @@ function rehearse(dt) {
   return { mode: 'solo', bend: g.rules.bend, objs: obs, players: [{ E: g.posOf(0), ang: g.angAt(0, g.t), lift: p.lift, mx: p.mx, my: p.my, aspect: p.aspect }], t: g.t, rings: g.rings?.map(q => ({ id: q.id, left: q.left, pts: q.pts(g.t) })), lit: g.lit };
 }
 
-function ray(p, bend) {
+function ray(p, bend, twin = null) {
   const c = camera(p.ang, p.lift, p.mx, p.my, p.aspect), b = { p: [...c.E], v: mul(aimDir(c, p.mx, p.my), SPEED) }, out = [[...b.p]];
+  const two = twin ? { p: twin.p, m: twin.m * (twin.a ?? 1) } : null;
   for (let n = 1; n <= 419; n++) {
-    const r = stepBolt(b, bend);
+    const r = stepBolt(b, bend, undefined, two);
     if (r < 1 || r > 17 && dot(b.p, b.v) > 0) break;
     if (n % 7 === 0) out.push([...b.p]);
   }
@@ -219,6 +221,7 @@ function legend(x, y, S, k) {
 function tell(mode, D, duel) {
   if (mode === 'idle') return 'Event Horizon. Light lies to you here. Come and play.';
   if (mode === 'end') return duel ? M.winner < 0 ? 'A draw' : `Player ${M.winner + 1} wins` : `Final score ${num(M.players[0].score)}`;
+  if (mode === 'play' && !duel && D.dance) return 'Two holes. Double score';
   if (mode === 'play' && !duel && falling(D)) return D.fall < MERGE ? 'The seraph is gone. Two black holes are falling together.' : 'The two black holes are one.';
   return duel ? `${5 - D.players[1].hp} to ${5 - D.players[0].hp}` : D.name;
 }
@@ -264,7 +267,8 @@ export function frame(dt) {
   if (pops.length) pops = pops.filter(p => p.t < 1.5);
   if (news) { news.t += dt; if (news.t > 2.2) news = null; }
   const fall = mode === 'play' && !duel && falling(D);
-  if (!fall) { wake = []; rest = null; }
+  if (!fall) wake = [];
+  let twin = fall ? D.world?.twin : null;
   shown = p0.score === undefined ? 0 : Math.abs(p0.score - shown) < 2 ? p0.score : to(shown, p0.score, 9, dt);
   const top = live && M.board?.length ? M.board : board.top();
   const want = fall ? { ang: p0.ang, lift: 1.12, R: 24, rise: .2 } : mode === 'end' ? { ang: p0.ang + .4 + .03 * T, lift: .82, R: 22, rise: .38 } : { ang: p0.ang + (mode === 'idle' ? 1.75 : duel && wide ? -Math.PI / 2 : 0), lift: mode === 'idle' ? .85 : 1.02, R: mode === 'idle' ? 29 : D.boss && !duel ? 25 : 23.5, rise: mode === 'idle' ? .5 : duel ? -.05 : D.boss ? .1 : .19 };
@@ -276,6 +280,7 @@ export function frame(dt) {
     view = { ang: view.ang + d * k, lift: view.lift + (want.lift - view.lift) * k, R: view.R + (want.R - view.R) * k, rise: view.rise + (want.rise - view.rise) * k };
   }
   const cam = mode === 'ride' ? { ...M.cine.cam, aspect: asp, focal: M.cine.cam.focal * focalFor(asp) / focalFor(M.cine.cam.aspect || asp) } : over(view.ang, view.lift, Math.round(view.R * 4) / 4, view.rise, asp);
+  if (twin) cam.twin = twin;
   let objs = mode === 'end' ? [] : mode === 'ride' ? D.objs : D.objs.filter(o => o.type !== 'player');
   if (mode === 'idle') objs = objs.map(o => { const a = apart(cam, o, asp, top.length > 0); return a > .98 ? o : { ...o, r: o.r * a }; }).filter(o => o.r > .06);
   const v = { x: 0, y: 0, w: 1, h: 1, cam, objs };
@@ -285,7 +290,12 @@ export function frame(dt) {
   else {
     const dim = mode === 'idle' ? .8 : 1;
     if (fall) {
-      if (D.world?.twin && !still.matches) spiral(D.world.twin.p);
+      if (D.dance) {
+        for (let i = 0; i < D.players.length; i++) drawWay(lines, ray(D.players[i], D.bend, twin), i, false, dim);
+        drawBolts(lines, flying, -1, cam);
+        for (let i = 0; i < D.players.length; i++) seat(D.players[i], i, cam);
+      }
+      if (twin && !still.matches) spiral(twin.p);
     } else {
       for (const q of D.rings || []) chain(q, D.objs, dim * (q.left > 0 ? 1 : .5));
       for (let i = 0; i < D.players.length; i++) {
@@ -308,11 +318,11 @@ export function frame(dt) {
   if (live && mode !== 'end' && !still.matches) Object.assign(FX, { shock: M.fx.shock || 0, at: mode === 'ride' ? M.fx.at : [.5, .5 + view.rise / 2], rush: M.fx.rush || 0, flash: (M.fx.flash || 0) * .5 });
   FX.dim = 1;
   const WORLD = { heat: .34, jet: 0, wave: 9, palette: 0, ...W, hush: 0, planet: null, near: 0, lit: mode === 'ride' ? .7 : mode === 'idle' ? .85 : calm ? .62 : .5, quiet: calm ? 1 : .45, vault: calm ? .8 : 1 };
+  if (twin) WORLD.twin = twin;
   if (mode === 'idle' && Number.isFinite(D.lit)) WORLD.choir = D.lit;
   if (fall) { WORLD.quiet = .15; WORLD.lit = .85; WORLD.vault = 1; }
   if (still.matches) {
     if (WORLD.waves?.length) WORLD.waves = [];
-    if (fall && WORLD.twin) { rest ||= [...WORLD.twin.p]; WORLD.twin = { ...WORLD.twin, p: rest }; }
   }
   gfx.draw([v], 40 + T, FX, WORLD);
   hud.begin(); hud.view(v, () => text(mode, D, cam, asp, wide, duel, top, best, k));
@@ -395,11 +405,11 @@ function text(mode, D, cam, asp, wide, duel, top, best, k) {
     }
     legend(-edge, wide ? -.855 : -.8, S, k); return;
   }
-  const p = D.players[0], z = wide ? .13 : .1 * S, ring = D.rings?.find(q => q.left >= 1 && q.left <= 5), STATE = falling(D) ? 'The seraph is gone' : D.quasar > 0 ? 'Quasar. Double score' : ring ? `Rosary, ${6 - ring.left} of 6` : p.combo > 1 ? `${p.combo} hits in a row` : D.objs.some(o => o.type === 'perk') ? 'Choosing a power' : D.name;
+  const p = D.players[0], z = wide ? .13 : .1 * S, ring = D.rings?.find(q => q.left >= 1 && q.left <= 5), STATE = D.dance ? 'Two holes. Double score' : falling(D) ? 'The seraph is gone' : D.quasar > 0 ? 'Quasar. Double score' : ring ? `Rosary, ${6 - ring.left} of 6` : p.combo > 1 ? `${p.combo} hits in a row` : D.objs.some(o => o.type === 'perk') ? 'Choosing a power' : D.name;
   say(num(shown), -edge, .74, z, { align: 'left', alpha: k, extra: .1, nib: .22 });
   say(STATE, -edge, .74 - z * (wide ? .85 : 1.1), .048 * S, { align: 'left', alpha: k, color: GILT });
   if (falling(D)) {
-    const gone = D.fall >= MERGE, a = gone ? s01(MERGE + .5, MERGE + 1.1, D.fall) : s01(.8, 1.5, D.fall) * (1 - s01(MERGE - .5, MERGE - .1, D.fall));
+    const gone = D.fall >= MERGE, a = gone ? s01(MERGE + .5, MERGE + 1.1, D.fall) : s01(.8, 1.5, D.fall) * (1 - s01(3.4, 4.2, D.fall));
     dusk(0, -.77, 1.15 * S, .3 * S, .8 * a);
     say(gone ? 'Now they are one' : 'Two black holes', 0, -.72, .15 * S, { alpha: a, color: GILT, nib: .22, glow });
     say(gone ? 'Every window felt it' : 'Falling round each other, faster and faster', 0, -.86, .052 * S, { alpha: a });

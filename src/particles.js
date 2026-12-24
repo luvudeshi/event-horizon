@@ -220,6 +220,20 @@ export class Sparks {
   }
 
   draw(L, near = 0) {
+    const twin = L.cam.twin;
+    if (!twin) return this.drawProjected(L, near);
+    const hadRough = Object.prototype.hasOwnProperty.call(twin, 'rough');
+    const rough = twin.rough;
+    twin.rough = true;
+    try {
+      return this.drawProjected(L, near);
+    } finally {
+      if (hadRough) twin.rough = rough;
+      else delete twin.rough;
+    }
+  }
+
+  drawProjected(L, near = 0) {
     const cam = L.cam;
     const E = cam.E;
     const foc = cam.focal;

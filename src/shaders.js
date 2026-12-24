@@ -1019,7 +1019,7 @@ vec4 lampRing(vec3 h, float px, vec3 light) {
 `;
 
 export function scene(flags) {
-  if (flags.includes('TWIN')) return `${HEAD}${SETUP}${DISC}${SKY}${RIPPLE}${TWIN}`;
+  if (flags.includes('TWIN')) return `${HEAD}${SETUP}${DISC}${SKY}${LAMP}${FIGURES}${RIPPLE}${TWIN}`;
   return `${HEAD}${flags.map(flag => `#define ${flag}\n`).join('')}${SETUP}${DISC}${SKY}${LAMP}${FIGURES}
 ${RIPPLE}${MARCH}`;
 }
@@ -1130,7 +1130,21 @@ void main() {
   vec3 v = v0;
   vec3 c = vec3(0.0);
   float tr = 1.0;
-  float front = 1.0;
+  int nh = 0;
+  float dark = 1.0;
+  vec4 hit0 = vec4(0.0), hit1 = vec4(0.0), hit2 = vec4(0.0), hit3 = vec4(0.0);
+  vec4 d0 = vec4(0.0), d1 = vec4(0.0), d2 = vec4(0.0), d3 = vec4(0.0);
+  vec4 c0 = vec4(0.0), c1 = vec4(0.0), c2 = vec4(0.0), c3 = vec4(0.0);
+  vec4 xa = vec4(OP[0].x, OP[1].x, OP[2].x, OP[3].x);
+  vec4 ya = vec4(OP[0].y, OP[1].y, OP[2].y, OP[3].y);
+  vec4 za = vec4(OP[0].z, OP[1].z, OP[2].z, OP[3].z);
+  vec4 xb = vec4(OP[4].x, OP[5].x, OP[6].x, OP[7].x);
+  vec4 yb = vec4(OP[4].y, OP[5].y, OP[6].y, OP[7].y);
+  vec4 zb = vec4(OP[4].z, OP[5].z, OP[6].z, OP[7].z);
+  vec4 la = xa * v0.x + ya * v0.y + za * v0.z - vec4(dot(p, v0));
+  vec4 lb = xb * v0.x + yb * v0.y + zb * v0.z - vec4(dot(p, v0));
+  int nf = 0;
+  float ft = 1.0;
   float dp = 0.0;
   float s = 0.0;
   float g1 = 0.0, g2 = 0.0;
@@ -1151,7 +1165,7 @@ void main() {
     v -= 0.75 * (dot(k1, k1) * p / (r1 * r1 * r1 * r1 * r1)
       + M * dot(k2, k2) * q / (r2 * r2 * r2 * r2 * r2)) * (dt + dp);
     dp = dt;
-    if (min(r1, n) > 2.2) front = tr;
+    if (min(r1, n) > 2.2) { nf = nh; ft = tr; }
     float a1 = (r1 - 1.5) / 0.16;
     float a2 = (n - 1.5) / 0.16;
     g1 += dt * exp(-a1 * a1);
@@ -1172,9 +1186,60 @@ void main() {
         nd++;
       }
     }
+    vec3 w = v * dt;
+    vec4 na = xa * w.x + ya * w.y + za * w.z - vec4(dot(z, w));
+    vec4 nb = xb * w.x + yb * w.y + zb * w.z - vec4(dot(z, w));
+    bvec4 ha = lessThan(max(na, -la), vec4(0.0));
+    bvec4 hb = lessThan(max(nb, -lb), vec4(0.0));
+    la = na;
+    lb = nb;
+    if (any(ha) || any(hb)) {
+      for (int k = 0; k < min(NO, 8); k++) {
+        if (nh == 4) break;
+        bool crossed = false;
+        if (k < 4) crossed = ha[k];
+        else crossed = hb[k - 4];
+        if (crossed) {
+          vec3 O = OP[k].xyz;
+          float h = sat(dot(O - p, w) / dot(w, w));
+          vec3 m = p + w * h - O;
+          if (dot(m, m) <= OP[k].w * OP[k].w * OA[k].z * OA[k].z && nh < 4) {
+            vec4 hit = vec4(m, float(k) + 0.5);
+            vec4 run = vec4(normalize(v), s + dt * h);
+            if (nh == 0) { hit0 = hit; d0 = run; c0 = vec4(c, tr); }
+            else if (nh == 1) { hit1 = hit; d1 = run; c1 = vec4(c, tr); }
+            else if (nh == 2) { hit2 = hit; d2 = run; c2 = vec4(c, tr); }
+            else { hit3 = hit; d3 = run; c3 = vec4(c, tr); }
+            nh++;
+            c = vec3(0.0);
+            tr = 1.0;
+          }
+        }
+      }
+    }
     p = z;
     s += dt;
   }
+  vec4 rest = vec4(c, tr);
+  c = vec3(0.0);
+  tr = 1.0;
+  float t0 = 1.0;
+  for (int i = 0; i < nh; i++) {
+    vec4 layer = i == 0 ? c0 : i == 1 ? c1 : i == 2 ? c2 : c3;
+    vec4 hit = i == 0 ? hit0 : i == 1 ? hit1 : i == 2 ? hit2 : hit3;
+    vec4 run = i == 0 ? d0 : i == 1 ? d1 : i == 2 ? d2 : d3;
+    c += tr * layer.rgb;
+    tr *= layer.a;
+    int k = int(hit.w);
+    vec3 m = (hit.xyz - run.xyz * dot(hit.xyz, run.xyz)) / OP[k].w;
+    float hold = OC[k].w > 0.0 ? smoothstep(0.0, 0.7, OC[k].w) : 1.0;
+    dark = min(dark, 1.0 - hold * 0.86 * (1.0 - smoothstep(1.0, OA[k].z, length(m))));
+    thing(k, m, run.xyz, min(0.35, pxa * run.w / OP[k].w * 0.9), 0.0, c, tr);
+    if (nf == i + 1) t0 = tr;
+  }
+  c += tr * rest.rgb;
+  tr *= rest.a;
+  float front = t0 * ft;
   float r = length(p);
   if (1.0 / r + M / length(p - Two.xyz) > 0.55) fell = true;
   if (!fell) {
@@ -1189,7 +1254,7 @@ void main() {
   vec3 ddy = dFdy(d);
   float fp = sqrt(max(dot(ddx, ddx), dot(ddy, ddy)) + 1e-10);
   float shade = mix(mix(1.0, mix(0.40, 1.0, smoothstep(4.0, 9.5, bb)), Quiet), 1.0, grown);
-  if (!fell && tr > 0.01) c += tr * shade * drain(sky(d, ddx, ddy, fp, wave));
+  if (!fell && tr > 0.01) c += tr * shade * drain(sky(d, ddx, ddy, fp, wave)) * dark;
   float ring = smoothstep(0.7, 2.6, g1) + smoothstep(0.7, 2.6, g2);
   vec3 ringC = mix(pal3(vec3(1.0, 0.62, 0.24), vec3(1.0, 0.66, 0.36),
     vec3(1.0, 0.34, 0.1)), vec3(1.0, 0.9, 0.7), 0.4 + 0.4 * Heat);

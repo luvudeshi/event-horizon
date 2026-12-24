@@ -1,5 +1,6 @@
 // Curved-space lens projection and glowing path rendering.
 import { lensFor } from './physics.js';
+import { rough, saw, see } from './twin.js';
 
 const N = 128;
 const K = 112;
@@ -20,6 +21,8 @@ let sz = 0;
 let lensR = NaN;
 let lens = null;
 let warmed = false;
+let leap = false;
+const twinDir = [0, 0, 0];
 
 function bend(u) {
   return (u > 0 ? 1.5 * u * u : 0) - u;
@@ -173,7 +176,12 @@ export function warmLenses() {
   return true;
 }
 
+export function leapt() {
+  return leap;
+}
+
 export function projectFast(cam, x, y, z, out, image = 0) {
+  leap = false;
   const R = cam.R;
   const r = Math.sqrt(x * x + y * y + z * z);
   // Avoid projecting points too close to the lens.
@@ -224,9 +232,25 @@ export function projectFast(cam, x, y, z, out, image = 0) {
   sx = ex;
   sy = ey;
   sz = ez;
-  const dx = nx * a + ex * b;
-  const dy = ny * a + ey * b;
-  const dz = nz * a + ez * b;
+  let dx = nx * a + ex * b;
+  let dy = ny * a + ey * b;
+  let dz = nz * a + ez * b;
+  if (cam.twin && image === 0) {
+    const twin = cam.twin;
+    twinDir[0] = dx; twinDir[1] = dy; twinDir[2] = dz;
+    if (twin.rough) rough(cam.E, twin.p, twin.m * twin.a, x * r, y * r, z * r, twinDir);
+    else {
+      if (!see(cam.E, twin.p, twin.m * twin.a, x * r, y * r, z * r, twinDir, cam)) {
+        sweep = 0;
+        return false;
+      }
+      leap = saw.leap;
+    }
+    dx = twinDir[0];
+    dy = twinDir[1];
+    dz = twinDir[2];
+    sweep = 0;
+  }
   const w = dx * cam.F[0] + dy * cam.F[1] + dz * cam.F[2];
   // Keep side/sweep updated even when the point is behind the camera.
   if (!(w >= .08)) return false;
@@ -464,6 +488,10 @@ export class Lines {
         flush();
         on = false;
         return;
+      }
+      if (leapt() && on) {
+        flush();
+        on = false;
       }
       let f = 1;
       if (fade > 0) f = 1 - k * k * fade;

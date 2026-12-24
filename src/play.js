@@ -118,14 +118,15 @@ export function playGlass(G, S, v, i = 0) {
   const last = g.left < 5 && g.card <= 0 && !g.over;
   const beat = !last ? 0 : (less?.matches ? .5 : Math.exp(-e.beat * 3.2));
   const brim = s01(.8, 1, e.heat);
-  if (g.quasar > 0) {
+  if (g.fall !== null || g.quasar > 0) {
+    const dance = g.fall !== null;
     const boom = Math.exp(-e.blown * 3);
     G.window(-x, SILL, HALF, TALL, FIRE, {
-      fill: g.quasar / QUASAR,
-      light: home * (.92 + (less?.matches ? 0 : 1.6 * boom)) * mix(.3, 1, e.l),
+      fill: dance ? 1 : g.quasar / QUASAR,
+      light: home * (.92 + (!dance && !less?.matches ? 1.6 * boom : 0)) * mix(.3, 1, e.l),
       warm: .5, style: 5, seed: 3
     });
-    if (e.blown < 1.3 && !less?.matches) {
+    if (!dance && e.blown < 1.3 && !less?.matches) {
       for (let n = 0; n < 34; n++) {
         const a = hash(n);
         const b = hash(n + 50);
@@ -374,7 +375,11 @@ export function playWords(hud, S, v, i = 0) {
       const low = SILL - .105;
       const end = g.left < 5 && g.card <= 0;
       const urgent = g.phase === 'act' && g.left < 10 && g.card <= 0;
-      if (q) {
+      if (g.fall !== null) {
+        hud.stamp('night', hud.X(X('7', .07, -x)), hud.Y(SILL + TALL + .08), .155 * u, [-1, -.8, 1, .8], shade(.8));
+        hud.say('Two holes', X('Two holes', .038, -x), low, .038, { align: 'center', color: GOLD });
+        hud.say('Double score', X('Double score', .031, -x), low - .075, .031, { align: 'center' });
+      } else if (q) {
         hud.stamp('night', hud.X(X('7', .07, -x)), hud.Y(SILL + TALL + .08), .155 * u, [-1, -.8, 1, .8], shade(.8));
         hud.say(Math.ceil(g.quasar), X('7', .07, -x), SILL + TALL + .055, .07, { align: 'center', alpha: l, color: '#fff0c4' });
         hud.say('Quasar', X('Quasar', .038, -x), low, .038, { align: 'center', color: GOLD });
@@ -396,7 +401,7 @@ export function playWords(hud, S, v, i = 0) {
         color: end || (g.boss && g.left < 10) ? '#ffcf7a' : BONE, back: .85
       });
       c.restore();
-      if (g.boss) {
+      if (g.boss && g.fall === null) {
         for (let j = 0; j < g.boss.max; j++) {
           hud.eye(hud.X((j - (g.boss.max - 1) / 2) * .085), hud.Y(-.83), .0275 * u, (e.eyes[j] || 0) * mix(1, .5, e.fold), g.card > 0 ? s01(2.1, 1.2, g.card) : 1);
         }

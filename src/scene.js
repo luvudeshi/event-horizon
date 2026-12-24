@@ -11,6 +11,7 @@ export const COL = {
   bell: [1, .52, .14],
   bead: [1, .08, .2],
   feather: [.2, .3, 1],
+  plume: [.2, .3, 1],
   perk: [1, .8, .35],
   split: [1, .56, .12],
   blast: [1, .06, .08],
@@ -229,13 +230,13 @@ export function objects(g, viewer = 0, skip = null) {
     if (q === skip) continue;
     const age = g.t - q.born;
     const k = clamp(age / .42, 0, 1);
-    const type = COL[q.type] ? q.type : 'drifter';
+    const type = q.type === 'plume' ? 'feather' : COL[q.type] ? q.type : 'drifter';
     const p = g.at(q);
     const entry = {
       type,
       p,
       r: SIZE[type] * (q.first ? 1.3 : 1) * (q.flash ? 1 : .35 + .65 * (1 - (1 - k) ** 3)),
-      c: COL[q.perk] || COL[type],
+      c: COL[q.perk] || COL[q.type] || COL[type],
       f: q.flash || 0,
       a: q.shield || 0,
       open: q.flash ? 0 : (1 - k) ** 2.5,
@@ -253,6 +254,8 @@ export function objects(g, viewer = 0, skip = null) {
     } else if (q.type === 'diver') {
       entry.a = clamp(age / q.life, 0, 1);
       entry.dir = nrm(add(going(g, q), nrm(p), -.35 - .4 * entry.a));
+    } else if (q.type === 'plume') {
+      entry.dir = going(g, q);
     }
     out.push(entry);
   }
@@ -273,6 +276,7 @@ export function objects(g, viewer = 0, skip = null) {
     }
   }
 
+  if (g.fall !== null) return [...out.filter(entry => entry.f === 0), ...out.filter(entry => entry.f !== 0)].slice(0, 8);
   if (out.length <= 12) return out;
   return [...out.filter(entry => entry.f === 0), ...out.filter(entry => entry.f !== 0)].slice(0, 12);
 }
