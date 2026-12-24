@@ -38,3 +38,4 @@ Written by Claude Code. Junie changes the source from this page. Values were tri
 9. The crowd screen hears of a bell only when it was struck: on the `bell` event main.js keeps `S.rung = { at, left, n }`, n counting up, and sends `rung` in the snapshot beside `bell`. crowd.js shows the bell news when `b.rung && b.rung.n !== a.rung?.n`, with its place and `left`.
 10. audio.js `bosshit`: the charge sound is cut only when `!this.form || e.hp <= 0`.
 11. sw.js: the next cache name.
+12. main.js world.detail: the second act of a solo run is drawn at .95 where it was 1 (the last value of the chain: `S.mode !== 'duel' && g.act === 1 ? .95 : 1`). Its view from above, with rosary and bell, costs more than the other acts; so it stays within the time limit.

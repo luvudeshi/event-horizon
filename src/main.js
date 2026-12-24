@@ -828,7 +828,7 @@ function fight(dt) {
   }
   world.bars = S.box * .11;
   const riding = c || S.back;
-  world.detail = filmShows ? .9 : g.boss?.form === 1 && !riding ? feathers >= 2 ? .8 : .85 : S.intro || B && !riding ? S.jet > 0 ? .8 : .85 : c ? S.cineOf.kind === 'boss' ? .6 : .8 : g.boss && S.back ? .85 : S.jet > 0 ? .85 : g.things.filter(q => q.flash > 0).length > 2 ? .9 : 1;
+  world.detail = filmShows ? .9 : g.boss?.form === 1 && !riding ? feathers >= 2 ? .8 : .85 : S.intro || B && !riding ? S.jet > 0 ? .8 : .85 : c ? S.cineOf.kind === 'boss' ? .6 : .8 : g.boss && S.back ? .85 : S.jet > 0 ? .85 : g.things.filter(q => q.flash > 0).length > 2 ? .9 : (S.mode !== 'duel' && g.act === 1 ? .95 : 1);
   lines.end();
   G.end();
   cams = V.map(v => v.cam);

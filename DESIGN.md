@@ -67,7 +67,7 @@ world: { heat 0..1, jet 0..1, wave (seconds since last kill), palette 0..2 (per 
   choir 0..1 (windows that burn; missing = almost none), spark null | { d: unit direction as seen from the seat, k 1 -> 0 } (the newest windows light up there), blaze 0..1 (all of them flare, with coloured beams),
   big = 1 (mass of the hole), waves [{ r, k }] (up to 2 rings running out; they bend and light the windows; from k .3 on with a white front),
   twin null | { p, m, a 0..1 } (a second hole; drawn by its own program, without figures),
-  detail .5..1 (share of the internal resolution; .6 on the last ride, .8 on the others and with feathers in the air, .85 with the boss or in a quasar, .8 with both, .9 in a long chain and the collision, .95 on the title and end screens; six sizes are kept, and ready() in main.js draws each once during the title) }
+  detail .5..1 (share of the internal resolution; .6 on the last ride, .8 on the others and with feathers in the air, .85 with the boss or in a quasar, .8 with both, .9 in a long chain and the collision, .95 in the second act and on the title and end screens; six sizes are kept, and ready() in main.js draws each once during the title) }
 fx: { hurt, shock 0..1, at:[x,y] (centre of the ripple, whole picture 0..1, y up), from?:[x,y] (where rays start; the hole if absent), rays, dim, rush 0..1, focus 0..1, flash 0..1, cut 0..1 }
 ```
 The camera can be anywhere outside r = 1.15 (bullet cam), and `cam.focal` changes.
