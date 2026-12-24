@@ -3,7 +3,7 @@
 Written by Claude Code. Junie changes the module from this page. Pages 1 to 6 describe the first version; **where this page or page 8 differs, it wins**; everything not mentioned stays exactly as it is. The notation is that of page 1 (S(e0, e1, x) is `smoothstep`, "Add" is `take`, all numbers are floats in GLSL).
 
 ## Kinds
-`TYPES` gets `bell` [9, 1.9], `bead` [10, 2], `feather` [11, 1.95]. Two more global floats: `gV` (which window a drifter has, 0 to 3) and `gS` (the swing of the bell). `FIGURES` joins TOOLS, MAP, EYE, THING in this order; EYE is the constant of page 8.
+`TYPES` gets `bell` [9, 1.9], `bead` [10, 2], `feather` [11, 1.6]. Two more global floats: `gV` (which window a drifter has, 0 to 3) and `gS` (the swing of the bell). `FIGURES` joins TOOLS, MAP, EYE, THING in this order; EYE is the constant of page 8.
 More materials: 12.5 the inside of the bell and 13 its bronze; 14 a cut jewel.
 
 ## Shapes (in `map`)

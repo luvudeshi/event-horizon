@@ -10,7 +10,7 @@ export const TYPES = {
   bolt: [8, 3.4],
   bell: [9, 1.9],
   bead: [10, 2.],
-  feather: [11, 1.95],
+  feather: [11, 1.6],
 };
 
 const TOOLS = `
