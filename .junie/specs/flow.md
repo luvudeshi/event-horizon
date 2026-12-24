@@ -101,3 +101,12 @@ The world object: nova 0, vault S.vault, choir, spark, blaze from S, waves = S.w
 
 - The share of the full picture (world.detail): outside a ride the living boss's first form and its entrance .85 (was .9); the quasar .85 (was .9); three or more dying targets stay .9. The title and the end screen .95. In ready() the picture with the quasar is prepared at .85.
 - The snapshot for the crowd screen sends no bolts once g.fall is not null: the seraph is gone and an old shot must not hang over the two holes.
+
+## 10. The end screen on a low, wide screen (a phone on its side)
+
+Letters are never smaller than the smallest size of hud.js, so on a low screen they are larger than the plan expects: the statistics and the two button labels ran into each other. Only for the wide plan (not tall):
+- plan(asp) reads low = max(1, 1.02·LEAST/(.024·u)) with u = half the height of the window in CSS pixels (take 540 when there is no window), capped at 2.6; low is part of what the cached plan is checked against. LEAST is exported by hud.js.
+- With low = 1 nothing changes. Otherwise g = min(1, (low - 1)/1.3):
+  - stats: x = -asp + .07 - .02·g; distance between lines max(.058, .045·low); first line at max(-.68, -.93 + 3·distance); the second column stands wide('Sharpest bend', .024·low) + .05 to the right of the first, never less than .315. plan returns this fourth number in stats, words() uses it; the tall and thin plans give .315.
+  - doors: the first at asp - .54 - .17·g, the second at asp - .165 - .075·g. Heights and sizes stay.
+  - if low > 1 and x + second column + wide('139 degrees', .024·low) is more than xs[0] - 1.3·w (the left edge of the first window's sill) - .02, there is no room beside the windows: stats is null and words() draws none. The page's hidden list for screen readers stays.

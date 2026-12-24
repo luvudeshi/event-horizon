@@ -1,6 +1,7 @@
 import { mul, add, nrm, cross, clamp } from './physics.js';
 import { projectFast, Lines } from './lines.js';
 import { measure } from './font.js';
+import { LEAST } from './hud.js';
 import { lozenge } from './title.js';
 import { named } from './board.js';
 import { mix, s01, soft, hash, look, sun, calm, seat, warmth, tell, wide, touch, PANE, TONE, $ } from './cards.js';
@@ -244,8 +245,11 @@ export class End {
   }
 
   plan(asp) {
-    if (this.pl?.asp === asp && this.pl.of === this.row) return this.pl;
     const tall = asp < 1.5, squat = tall && asp > 1, thin = asp < .72;
+    const u = typeof window === 'undefined' ? 540 : window.innerHeight / 2;
+    const low = tall ? 1 : Math.min(2.6, Math.max(1, 1.02 * LEAST / (.024 * u)));
+    if (this.pl?.asp === asp && this.pl.low === low && this.pl.of === this.row) return this.pl;
+    const g = Math.min(1, (low - 1) / 1.3);
     const row = thin && this.row.length > 5 ? [...this.row.slice(0, 4), this.row[5]] : this.row;
     const n = this.duel ? 2 : row.length, six = n > 5 ? .16 : 0;
     const room = tall ? 1.92 * asp : Math.min(six ? 2 : 2.1, 1.18 * asp);
@@ -260,13 +264,19 @@ export class End {
     ] : tall ? [
       { x: asp - .53, y: -.86, w: .066, h: .19 }, { x: asp - .17, y: -.86, w: .054, h: .155 }
     ] : [
-      { x: asp - .54, y: -.81, w: .078, h: .225 }, { x: asp - .165, y: -.81, w: .062, h: .18 }
+      { x: asp - .54 - .17 * g, y: -.81, w: .078, h: .225 }, { x: asp - .165 - .075 * g, y: -.81, w: .062, h: .18 }
     ];
     const hide = scoreY + 1.5 * big, hole = clamp(hide + .3, .452, .7);
+    const statsGap = Math.max(.058, .045 * low);
+    let stats = thin ? [-.285, -.505, .053, .315] : tall ? [-asp + .05, -.7, .058, .315] : [
+      -asp + .07 - .02 * g, Math.max(-.68, -.93 + 3 * statsGap), statsGap,
+      Math.max(.315, wide('Sharpest bend', .024 * low) + .05)
+    ];
+    if (!tall && low > 1 && stats[0] + stats[3] + wide('139 degrees', .024 * low) > xs[0] - 1.3 * w - .02) stats = null;
     return this.pl = {
-      asp, of: this.row, row, tall, nameY: thin ? 1.04 : .86, w, gap, h, xs, foot, big, lineY, lineH, scoreY, doors, hole,
+      asp, low, of: this.row, row, tall, nameY: thin ? 1.04 : .86, w, gap, h, xs, foot, big, lineY, lineH, scoreY, doors, hole,
       dip: hole / (1.55 * clamp(asp / 1.35, .62, 1)), hide,
-      stats: thin ? [-.285, -.505, .053] : tall ? [-asp + .05, -.7, .058] : [-asp + .07, -.68, .058]
+      stats
     };
   }
 
@@ -469,11 +479,13 @@ export class End {
         }
         hud.say(num(e.score), x, P.foot + .3 * z, Math.min(.27 * z, 1.55 * z / wide(num(e.score), 1)), ink(me, { alpha: q, extra: .1 }));
       }
-      const [sx, sy, gap] = P.stats;
-      for (let i = 0; i < this.stats.length; i++) {
-        const [a, b] = this.stats[i], q = .85 * s01(2.4 + .12 * i, 3 + .12 * i, this.t) * off, y = sy - i * gap;
-        hud.say(a, sx, y, .024, { alpha: q, color: '#c9b795' });
-        hud.say(b, sx + .315, y, .024, { alpha: q });
+      if (P.stats) {
+        const [sx, sy, gap, dx] = P.stats;
+        for (let i = 0; i < this.stats.length; i++) {
+          const [a, b] = this.stats[i], q = .85 * s01(2.4 + .12 * i, 3 + .12 * i, this.t) * off, y = sy - i * gap;
+          hud.say(a, sx, y, .024, { alpha: q, color: '#c9b795' });
+          hud.say(b, sx + dx, y, .024, { alpha: q });
+        }
       }
     }
     if (this.box) {
