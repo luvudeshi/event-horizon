@@ -127,7 +127,7 @@ export function squeeze(E, p, face) {
 function mood(g) {
   const B = g.boss;
   const seat = g.posOf(0), p = g.bossAt();
-  const want = 1 - (1 - (.5 + .1 * B.charge)) * ramp(B.shield / .3);
+  const want = B.dive ? (B.dive.t < 1 ? .2 : 1) : 1 - (1 - (.5 + .1 * B.charge)) * ramp(B.shield / .3);
   let record = moods.get(g);
   if (!record || record.boss !== B || g.t < record.t) {
     record = {
@@ -234,7 +234,7 @@ export function objects(g, viewer = 0, skip = null) {
     const entry = {
       type,
       p,
-      r: SIZE[type] * (q.flash ? 1 : .35 + .65 * (1 - (1 - k) ** 3)),
+      r: SIZE[type] * (q.first ? 1.3 : 1) * (q.flash ? 1 : .35 + .65 * (1 - (1 - k) ** 3)),
       c: COL[q.perk] || COL[type],
       f: q.flash || 0,
       a: q.shield || 0,

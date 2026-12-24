@@ -1191,8 +1191,11 @@ void main() {
   float shade = mix(mix(1.0, mix(0.40, 1.0, smoothstep(4.0, 9.5, bb)), Quiet), 1.0, grown);
   if (!fell && tr > 0.01) c += tr * shade * drain(sky(d, ddx, ddy, fp, wave));
   float ring = smoothstep(0.7, 2.6, g1) + smoothstep(0.7, 2.6, g2);
-  c += front * ring * mix(pal3(vec3(1.0, 0.62, 0.24), vec3(1.0, 0.66, 0.36),
-    vec3(1.0, 0.34, 0.1)), vec3(1.0, 0.9, 0.7), 0.4 + 0.4 * Heat) * (0.7 + 0.8 * Heat);
+  vec3 ringC = mix(pal3(vec3(1.0, 0.62, 0.24), vec3(1.0, 0.66, 0.36),
+    vec3(1.0, 0.34, 0.1)), vec3(1.0, 0.9, 0.7), 0.4 + 0.4 * Heat);
+  float ringIce = Cold * (1.0 - clamp(Fire.w / 2.6, 0.0, 1.0));
+  ringC = mix(ringC, vec3(dot(ringC, vec3(0.42, 0.42, 0.3))) * vec3(0.82, 0.93, 1.16), ringIce);
+  c += front * ring * ringC * (0.7 + 0.8 * Heat);
   c += shine;
   float open = fell ? 0.0 : max(tr, 0.2);
   float lit = max(c.r, max(c.g, c.b));
@@ -1557,8 +1560,11 @@ void main() {
     }
   }
   if (E3 > 0.0) {
-    c += trR * ring * drain(mix(pal3(vec3(1.0, 0.62, 0.24), vec3(1.0, 0.66, 0.36),
-      vec3(1.0, 0.34, 0.1)), vec3(1.0, 0.9, 0.7), Heat * 0.8 + 0.2 * Jet))
+    vec3 ringC = drain(mix(pal3(vec3(1.0, 0.62, 0.24), vec3(1.0, 0.66, 0.36),
+      vec3(1.0, 0.34, 0.1)), vec3(1.0, 0.9, 0.7), Heat * 0.8 + 0.2 * Jet));
+    float ringIce = Cold * (1.0 - clamp(Fire.w / 2.6, 0.0, 1.0));
+    ringC = mix(ringC, vec3(dot(ringC, vec3(0.42, 0.42, 0.3))) * vec3(0.82, 0.93, 1.16), ringIce);
+    c += trR * ring * ringC
       * (0.35 + 0.65 * Lit) * (0.9 + 0.9 * Heat) * pow(1.0 + 0.55 * Ln.y, 2.0);
   }
   if (!fell && tr > 0.01 && Near <= 0.0) c += tr * shade * drain(sky(d, ddx, ddy, fp, wave));

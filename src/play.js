@@ -308,7 +308,9 @@ export function playWords(hud, S, v, i = 0) {
       }
       if (!g.boss || g.boss.hp <= 0) return;
       const k = g.boss.charge;
-      if (k > .45) {
+      if (g.boss.dive) {
+        if (g.boss.dive.t >= 4.9) mark(find(g.bossAt()), 88, INK.boss, 'Shoot it', '', { room });
+      } else if (k > .45) {
         const s = s01(.45, 1, k);
         const r = (150 - 62 * s) * mix(1, .62, e.fold);
         c.save();

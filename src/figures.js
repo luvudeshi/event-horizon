@@ -986,7 +986,7 @@ void thing(int k, vec3 m, vec3 d, float px, float ghost, inout vec3 c, inout flo
               : gO < 3. ? mix(vec3(.62, 0., .02), vec3(.34, 0., .03), hs)
                 : mix(vec3(.5, 0., .03), vec3(.16, 0., .14), hs);
             g2 = row > .5 ? vec3(1., .28, .04)
-              : gO < 3. ? vec3(1., .42, .06)
+              : gO < 3. ? vec3(1., .34, .03)
                 : mix(vec3(.05, .07, .9), vec3(.05, .10, 1.1), 1. - min(gO, 1.));
           }
           g = mix(g, g2, smoothstep(ty == 2 ? .35 : .5, 1., v));
@@ -996,6 +996,7 @@ void thing(int k, vec3 m, vec3 d, float px, float ghost, inout vec3 c, inout flo
           float strength;
           if (ty == 5) {
             float X = code < 200. ? .62 * mix(.35, 1.3, v) : .46 * mix(1.5, .6, smoothstep(.25, .8, v)) * (1. + 1.3 * (1. - min(gO, 1.)));
+            if (code >= 200. && gO < 3.) X *= 1.5;
             strength = X * (1. - .45 * a);
           } else if (ty == 2) {
             strength = 1.05;

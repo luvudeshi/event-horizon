@@ -53,7 +53,7 @@ let S, cams = [camera(0, .17)];
 function fresh(phase, mode = 'solo') {
   return {
     phase, mode, g: new Game({ seed: (Math.random() * 2 ** 31) | 0, mode }), scr: null, demo: false, bots: [], sparks: new Sparks(1600), cine: null, held: [], later: null, back: null, close: null, gate: null, pops: [],
-    t: 0, rest: 9, hurry: false, skip: 0, rung: null, idle: 0, shown: 0, dawn: 0, dusk: 0, shake: 0, kick: 0, punch: 0, shock: 0, seat: 0, flash: 0, heat: 0, jet: 0, focus: 0, palette: 0, eyes: 0, stare: 0, bump: 0, box: 0, n: 0, fell: 0, linger: 0, hush: 0,
+    t: 0, rest: 9, hurry: false, skip: 0, rung: null, idle: 0, shown: 0, dawn: 0, dusk: 0, shake: 0, kick: 0, punch: 0, shock: 0, seat: 0, flash: 0, heat: 0, jet: 0, focus: 0, palette: 0, eyes: 0, stare: 0, bump: 0, box: 0, n: 0, fell: 0, linger: 0, lunged: -Infinity, dived: false, hush: 0,
     choir: 0, base: 0, blaze: 0, vault: 1, spark: null, cold: 0, fire: null, run: null, waves: [], turn: null, fall: null, count: null, told: new Set(), feed: 0,
     at: [.5, .5], wave: 9, p2: [0, 0], keys: {}, padFire: false, home: 1, near: 1, intro: null, want: false, tapped: false
   };
@@ -268,7 +268,7 @@ function room(d, text, h, spots, secs = 2, i = 0, from = 0) {
   }).reduce((a, b) => b.cost < a.cost ? b : a).y;
 }
 
-const LABEL = { SLINGSHOT: 'Slingshot', BACKSTAB: 'From behind', 'FULL CIRCLE': 'Full circle', COMET: 'Comet' };
+const LABEL = { SLINGSHOT: 'Slingshot', BACKSTAB: 'From behind', 'FULL CIRCLE': 'Full circle', COMET: 'Comet', ROUND: 'Round the hole' };
 
 function say(text, o = {}, i = 0) {
   if (S.phase !== 'play') return;
@@ -314,9 +314,20 @@ function apply(e) {
       }
       break;
     case 'go':
-      if (S.phase === 'play' && !duel && S.g.act === 2 && !calm()) S.linger = 1.3;
+      if (e.early) S.linger = 1.1;
+      else if (S.phase === 'play' && !duel && S.g.act === 2 && !calm()) S.linger = 1.3;
       else for (const d of decks) d.clear();
       if (!duel) cards.next = S.g.act === 2 && S.g.players[0].aspect >= .7 ? -.52 : null;
+      break;
+    case 'first':
+      S.blaze = 1;
+      S.flash = Math.max(S.flash, .22);
+      shake(1.2);
+      ripple(1, e.at);
+      wave(.5);
+      lightRun(mul(S.g.seat().n, -6), 2, 1.5);
+      k.burst(e.at, COL.drifter, 170, 8, { swirl: 1 });
+      k.shell(e.at, [1, .85, .5], 90);
       break;
     case 'perk':
       S.flash = Math.max(S.flash, .12);
@@ -382,7 +393,7 @@ function apply(e) {
         ripple(1, null, e.i);
         S.at = duel ? [(e.i + .5) / 2, .5] : [.5, .5];
       }
-      if (!duel) say('You were hit', { sub: S.g.boss?.form === 1 ? 'Its eye heals. Shoot the feathers down.' : 'Minus 250. Shoot its shots down.', tone: 'ruby', life: 1.4 });
+      if (!duel) say('You were hit', { sub: S.g.boss?.form === 1 ? 'Its eye heals. Shoot the feathers down.' : S.g.boss?.form === 0 && S.g.t - S.lunged < 1.6 ? 'Minus 250. Shoot it while it hides.' : 'Minus 250. Shoot its shots down.', tone: 'ruby', life: 1.4 });
       break;
     case 'bossphase':
       if (e.phase === 1) {
@@ -390,6 +401,15 @@ function apply(e) {
         ripple(1);
         say('It shields itself', { sub: 'Heavy shots break through', tone: 'ruby', life: 1.8 });
       }
+      break;
+    case 'dive':
+      shake(.5);
+      S.dived = true;
+      say('Shoot round the hole', { tone: 'ruby', life: e.n > 1 ? 1.9 : 3, keep: true, bold: true });
+      break;
+    case 'lunge':
+      shake(.7);
+      S.lunged = S.g.t;
       break;
     case 'bosshit':
       shake(.9);
@@ -721,7 +741,7 @@ function fight(dt) {
     if (!S.spark.k) S.spark = null;
   }
   S.blaze = to(S.blaze, quasar ? .3 : 0, S.blaze > .3 || !quasar ? 1.1 : 3, dt);
-  S.vault = to(S.vault, g.boss?.form === 1 ? duel ? .42 : .72 : 1, 1.6, dt);
+  S.vault = to(S.vault, g.bossHides() ? .55 : g.boss?.form === 1 ? duel ? .42 : .72 : 1, 1.6, dt);
   if (S.fire) S.fire.t += dt;
   if (S.run) {
     S.run.t += dt;
@@ -846,7 +866,7 @@ function fight(dt) {
   }
   world.bars = S.box * .11;
   const riding = c || S.back;
-  world.detail = filmShows ? .9 : g.boss?.form === 1 && !riding ? feathers >= 2 ? .8 : .85 : S.intro || B && !riding ? S.jet > 0 ? .8 : .85 : c ? S.cineOf.kind === 'boss' ? .6 : .8 : g.boss && S.back ? .85 : S.jet > 0 ? .85 : g.things.filter(q => q.flash > 0).length > 2 ? .9 : (S.mode !== 'duel' && g.act === 1 ? .95 : 1);
+  world.detail = g.boss?.dive ? .8 : filmShows ? .9 : g.boss?.form === 1 && !riding ? feathers >= 2 ? .8 : .85 : S.intro || B && !riding ? S.jet > 0 ? .8 : .85 : c ? S.cineOf.kind === 'boss' ? .6 : .8 : g.boss && S.back ? .85 : S.jet > 0 ? .85 : g.things.filter(q => q.flash > 0).length > 2 ? .9 : (S.mode !== 'duel' && g.act === 1 ? .95 : 1);
   lines.end();
   G.end();
   cams = V.map(v => v.cam);
@@ -909,7 +929,7 @@ function offer(dt) {
 }
 
 function NAMES() {
-  return [...ACTS.map(a => a.name), 'Choose one', 'Duel', 'Quasar', 'Shielded', 'From behind', 'Slingshot', 'Full circle', 'Comet', 'You were hit', 'Lost to the dark', 'It shields itself', 'It burns', 'You brought down the sky', 'The sky fell', 'A rosary', 'A bell', 'Full rosary', 'The bell breaks', 'Chain of 2', 'Chain of 3', 'Chain of 4', 'Chain of 5', 'Chain of 6'];
+  return [...ACTS.map(a => a.name), 'Choose one', 'Duel', 'Quasar', 'Shielded', 'From behind', 'Slingshot', 'Full circle', 'Comet', 'Round the hole', 'Shoot round the hole', 'You were hit', 'Lost to the dark', 'It shields itself', 'It burns', 'You brought down the sky', 'The sky fell', 'A rosary', 'A bell', 'Full rosary', 'The bell breaks', 'Chain of 2', 'Chain of 3', 'Chain of 4', 'Chain of 5', 'Chain of 6'];
 }
 
 let chores = null;
@@ -941,7 +961,7 @@ function ready() {
     for (const [k, [a, b]] of Object.entries(PERKS)) {
       chores.push(small(a), small(b), words(() => hud.sign(k, 50, 50, Math.max(13, .036 * hud.u))));
     }
-    for (const s of ['Double score. Time is yours.', 'Minus 250. Shoot its shots down.', 'Heavy shots break through', 'Curve in from behind, or hold and release a heavy shot', 'Charging', 'Shoot it down', 'in a row', 'degrees of bend', 'Double score']) chores.push(small(s));
+    for (const s of ['Double score. Time is yours.', 'Minus 250. Shoot its shots down.', 'Minus 250. Shoot it while it hides.', 'Heavy shots break through', 'Curve in from behind, or hold and release a heavy shot', 'Charging', 'Shoot it', 'Shoot it down', 'in a row', 'degrees of bend', 'Double score']) chores.push(small(s));
     for (const h of [.084, .0745, .07, .05, .056, .053, .046, .15]) chores.push(words(() => hud.say('0123456789,', 0, 0, h, { align: 'center', even: h === .084 || h === .0745 || h === .056 || h === .15, bevel: h > .054 || h === .05 })));
     for (const [text, scale] of [['0123456789,', 1], ['+', 1.06]]) chores.push(words(() => {
       const tallySize = Math.min(.13, .16 * hud.a), tallyOptions = { align: 'center', even: true, alpha: 1, extra: .06, color: '#fff0d2', glow: hud.u * .02, back: .8 };
