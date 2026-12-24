@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { camera, seenDir } from '../src/physics.js';
+import { camera, dot, seenDir } from '../src/physics.js';
 import { HOUR, MASS, orbit, saw, see } from '../src/twin.js';
+import { projectFast } from '../src/lines.js';
 
 let state = 17;
 const random = () => (state = state * 16807 % 2147483647) / 2147483647;
@@ -42,6 +43,26 @@ test('two-hole sighting follows the rendered ray for seeded targets', () => {
     if (saw.miss < .05) good++;
   }
   assert.ok(good >= 392, `only ${good}/400 rays missed by less than .05`);
+});
+
+test('projectFast agrees with two-hole sighting in screen coordinates', () => {
+  const cam = camera(0, .45), out = [0, 0];
+  let count = 0, tries = 0;
+  while (count < 200 && tries < 1000) {
+    const f = [3, 9, 13][tries++ % 3], q = orbit(f, .8);
+    const p = target(), initial = seenDir(cam, p);
+    if (!initial) continue;
+    cam.twin = q;
+    const d = [...initial];
+    if (!see(cam.E, q.p, q.m * q.a, p[0], p[1], p[2], d, cam)) continue;
+    const z = dot(d, cam.F);
+    if (z < .08 || !projectFast(cam, p[0], p[1], p[2], out)) continue;
+    const expected = [dot(d, cam.S) / z * cam.focal, dot(d, cam.U) / z * cam.focal];
+    const error = Math.hypot(out[0] - expected[0], out[1] - expected[1]);
+    assert.ok(error < .004, `screen projection error ${error}`);
+    count++;
+  }
+  assert.equal(count, 200);
 });
 
 test('a negligible distant second hole preserves the single-hole sightline', () => {

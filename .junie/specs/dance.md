@@ -82,3 +82,37 @@ shaders.js, TWIN main(). At most 8 figures, at most 4 along one ray. A ray meets
 A camera may carry `cam.twin = { p, m, a, rough? }`. lines.js `projectFast`: after the direction (dx, dy, dz) through the first hole is known, and before it is turned into screen coordinates: if `cam.twin` and image is 0, with M = m * a: `rough` (when `cam.twin.rough`) or `see` from twin.js corrects it (key = cam; if `see` returns false, projectFast returns false); `sweep` is set to 0 then. lines.js exports `leapt()`: `saw.leap` for a camera with twin that is not rough, else false. A changed picture side must not be joined by a false line: in `Lines.path` and in light.js `dab()` a leap cuts the line like the other breaks (`dab` only cuts by the old "far side" test when the camera has no twin).
 particles.js: Sparks.draw sets `cam.twin.rough = true` while it draws, and puts it back.
 Without `cam.twin` everything stays as it is.
+
+## E. The film round the dance and the screen (src/fall.js, src/main.js, src/play.js, src/scene.js)
+
+**fall.js.** `OPEN` and `MERGE` come from HOUR in twin.js (still exported), new export `GO` = HOUR.go. `new Fall(at, cam, still, a0)`: a0 = the rules' `g.a2`; `sep` 6.6, `y0` .5 (0 when still) as the orbit starts. `eye(f)` slides as now, its end being the orbit's place at OPEN (angle from that of `at` to a0 the short way). `twin(f)`: null outside OPEN..MERGE, else `orbit(f, a0, still)` as a new object (still: a = 1). The old orbit constants go.
+- `cam(f, cam)`: before MERGE it returns the camera it is given: the rules lift the seat, and the player aims with it. From MERGE on (t = f - MERGE) it flies from that seat to the wide picture as now: radius `17.5 * far + 1.6 * soft(0, 2, t)`, lift `.46 - .12 * soft(.1, 2, t)`, looking at [0, -1.9, 0], at the seat's own polar angle; the way there is `k = soft(0, 1.5, t)` for place (radius, lift) and view direction. Still: the wide picture as now, only from MERGE on.
+- `dim(f)`: still: as now with the new times. `well(f)`: as now, from the new orbit.
+- `world(f, w)`: `near = s01(MERGE - 3, MERGE, f)`; the ripples before the merge run only in the last 3 s with strength `.3 * s01(MERGE - 3, MERGE - .2, f)`; quiet goes to .6 (was .35) until MERGE, then .35; all else as now with the new times.
+
+**scene.js.** `COL.plume` = the feather's colour; a thing of type `plume` gives an entry of type `feather` with r .95 (grown in like the others), `dir` = its way of going. In the fall `objects` returns at most 8, living ones first.
+
+**main.js.**
+- `fight()`: `g.still = calm()` while g.fall is null. `new Fall(g.boss.fell, g.cam(0), g.gentle, g.a2)`; the lines that switch `S.fall.still` in the middle go.
+- In `film()`: at GO, once: `say('Two holes', { sub: 'Shoot between them. Everything counts double.', life: 2.4, bold: true })` and `tell` the same. The sound event `collide start` moves to `MERGE - 3.2`; at OPEN, once, `collide` with k 'open'. NAMES gets 'Two holes' and 'Between two holes', and the small sentences are warmed.
+- LABEL gets `BETWEEN: 'Between two holes'`; the call for it is bold.
+- `dancing = g.dance && !S.cine && !S.back`. `slain` stays, but the fight's display (S.near / away), the trace, the bolts and playGlass / playWords are shown while dancing as in a fight. After the merge bolts are not drawn.
+- Figures: from OPEN on `v.objs` is no longer emptied; the dead boss is left out from OPEN on. Before GO there are none.
+- While the film shows and world.twin exists every view's camera gets `v.cam.twin = world.twin` before anything is projected with it.
+- detail: .9 in the film, .85 in the dance.
+- The stream of splinters: 170 a second as now, but 60 while dancing.
+- `S.shown` follows the score until MERGE; the closing count then runs from the score before the seraph's last blow to the final score as now. Its small line: '+960 for speed' and, if g.danced > 0, ', +12,400 between the holes'.
+- events: `gone`: a burst (26, speed 5) and shell (18) in the kind's colour; `swallow` with owner -1: burst of 20, speed 2.
+- `Click to skip` is gone: remove `offer()`, S.skip, S.rest and what only served them. A press in the fall outside the dance does nothing; in the dance it shoots. Escape works as now (`hasten`).
+- snapshot: bolts are sent when g.fall is null or g.dance; `dance: g.dance` is added.
+- ready(): the twin picture made ahead also has figures (it does, once render.js draws them) and is shown at .9 and .85.
+
+**play.js.** In the dance the left window burns like in a quasar, full, with the words 'Double score' under 'Two holes' and no number and no start burst; the Time window and number run down `g.left` as in an act. The eyes of the boss are not drawn once g.fall is not null.
+
+## F. Sound (src/audio.js; checked in Node only, with a recording fake)
+
+`mood` gets `dance` (true while it is played; main.js sends it). Silence (`falling`) as now after the last blow and from the merge on; while `dance` is true and `collide start` has not come, the music plays: section 'quasar' (the brightest), choir full, no lid. `collide open`: one deep bell stroke (`toll`, 38, size 1.2) and a rising breath of noise of 1.1 s; it must not touch `fell`. `collide start` comes 3.2 s before the merge and works as now over what is left, but now the music is ducked away under it. Shots, hits and calls sound in the dance as in a fight. The label BETWEEN has its own sound in `hit`: two notes a fifth apart, one far left, one far right, that slide together into one within .35 s, over the hit. `swallow` and `gone` need no more than the sounds there are. Test: extend the sound test there is, or a small test/dance-sound.test.js with a fake context: music notes are scheduled in the dance and none between the merge and the end but the ring; no exception for the new events. Never a live AudioContext.
+
+## G. Crowd screen (src/crowd.js)
+
+In the fall it shows the figures and, in the dance, the bolts and the player's seat with the solid way of the shot bent by both holes: `ray()` takes the second hole of the message (at rest at its present place) in stepBolt; the dotted way is left out. The second hole is drawn at the place in the message, also with reduced motion. `cam.twin` is set on its camera as in main.js, before anything is projected. The line under the score reads 'Two holes. Double score' in the dance; times come from HOUR through fall.js as now.

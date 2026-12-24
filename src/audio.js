@@ -1,10 +1,12 @@
+import { HOUR } from './twin.js';
+
 const BPM = 104;
 const S16 = 60 / BPM / 4;
 const AHEAD = .16;
 const MAX_VOICES = 90;
 const CEILING = .89;
 const VOICE = .8;
-const MERGE = 4.6;
+const MERGE = HOUR.merge;
 
 const hz = m => 440 * 2 ** ((m - 69) / 12);
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
@@ -146,7 +148,7 @@ export class Sound {
     this.held = new Set();
     this.nodes = 0;
     this.voices = 0;
-    this.m = { scene: 'title', heat: 0, quasar: 0, focus: 0, act: 0 };
+    this.m = { scene: 'title', heat: 0, quasar: 0, focus: 0, act: 0, dance: false };
     this.seed = 1;
   }
 
@@ -530,6 +532,7 @@ export class Sound {
   mood(m) {
     for (const k of ['heat', 'quasar', 'focus', 'act']) this.m[k] = Math.max(0, num(+m[k]));
     this.m.choir = clamp(num(+m.choir), 0, 1);
+    this.m.dance = m.dance === true;
     this.m.fall = m.fall === undefined ? undefined : Number.isFinite(m.fall) ? m.fall : null;
     if (SONG[m.scene] || m.scene === 'cine') this.m.scene = m.scene;
     if (this.m.scene !== 'boss' && this.m.scene !== 'cine') {
@@ -541,22 +544,27 @@ export class Sound {
       this.exact = true;
     }
     if (this.c) {
-      if (this.m.choir > 0) this.stalls();
+      if (this.m.choir > 0 || this.m.dance) this.stalls();
       this.mix();
       this.tick();
     }
   }
 
   get slow() {
-    if (this.falling) return 0;
+    if (this.falling || this.dancing) return 0;
     return this.m.scene === 'cine' ? 1 : clamp(this.m.focus, 0, 1);
   }
 
+  get dancing() {
+    return this.m.dance === true && !this.fell;
+  }
+
   get falling() {
-    return this.fell === true || Number.isFinite(this.m.fall);
+    return this.fell === true || Number.isFinite(this.m.fall) && !this.dancing;
   }
 
   get want() {
+    if (this.dancing) return 'quasar';
     if (this.falling) return 'fall';
     if (this.m.scene === 'cine') return this.sect || 'play';
     if (this.m.scene === 'boss' && this.form) return 'seraph';
@@ -573,7 +581,7 @@ export class Sound {
   }
 
   mix() {
-    const S = this.falling ? 'fall' : this.sect || this.want;
+    const S = this.falling ? 'fall' : this.dancing ? 'quasar' : this.sect || this.want;
     const I = this.drive;
     const s = this.slow;
     const ramp = (a, b) => clamp((I - a) / (b - a), 0, 1);
@@ -589,13 +597,13 @@ export class Sound {
     const shares = [.4, .4, .05, .15, .05, .12];
     for (let i = 0; i < names.length; i++) {
       const name = names[i];
-      const choir = this.bus.choir && S !== 'fall' ? S === 'seraph' ? 1 : num(this.m.choir) : 0;
+      const choir = this.bus.choir && S !== 'fall' ? this.dancing || S === 'seraph' ? 1 : num(this.m.choir) : 0;
       this.to(name, this.bus[name].gain, levels[i] * (1 - shares[i] * choir) * (S === 'seraph' ? .86 : 1) * (1 + (thin[i] - 1) * s), s > .5 ? .06 : .18);
     }
-    const open = S === 'title' ? 5200 : S === 'end' ? 7500 : 5000 + 11000 * I;
+    const open = this.dancing ? 18000 : S === 'title' ? 5200 : S === 'end' ? 7500 : 5000 + 11000 * I;
     this.to('lid', this.lid.frequency, open * (620 / open) ** s, .07);
     if (this.bus.choir) {
-      const choir = S === 'seraph' || S === 'fall' ? 1 : num(this.m.choir);
+      const choir = this.dancing || S === 'seraph' || S === 'fall' ? 1 : num(this.m.choir);
       const wide = choir ** 2 * (3 - 2 * choir);
       this.to('choir', this.bus.choir.gain, .85 + .15 * choir, .3);
       for (const [i, a, b] of [[1, 330, 720], [2, 780, 1180], [3, 2350, 2800]]) this.to(`vowel${i}`, this.vowel[i].frequency, a + (b - a) * wide, .4);
@@ -759,9 +767,9 @@ export class Sound {
       this.mix();
     }
     this.drop = 0;
-    const S = this.falling ? 'fall' : this.sect || 'title';
+    const S = this.falling ? 'fall' : this.dancing ? 'quasar' : this.sect || 'title';
     if (S === 'fall') return;
-    const C0 = !this.bus.choir ? 0 : S === 'seraph' ? Math.max(.9, num(this.m.choir)) : num(this.m.choir);
+    const C0 = !this.bus.choir ? 0 : this.dancing ? 1 : S === 'seraph' ? Math.max(.9, num(this.m.choir)) : num(this.m.choir);
     const song = SONG[S];
     const n = this.n;
     const bar = this.bar;
@@ -1083,6 +1091,11 @@ const FX = {
     this.note({ t, bus: 'wet', f: f * 2, a: .002, h: .03, d: .55, vol: .25, pan, must: true });
     this.note({ t, bus: 'wet', f: f * 4.02, a: .002, d: .14, vol: .13, pan });
     if (e.quasar) this.note({ t: t + .03, bus: 'wet', f: f * 3, a: .004, d: .5, vol: .07, pan: -pan });
+    if (e.label === 'BETWEEN') {
+      const together = f * Math.sqrt(1.5);
+      this.note({ t, bus: 'wet', type: 'sine', f, f1: together, g: .35, a: .004, d: .35, vol: .16, pan: -1 });
+      this.note({ t, bus: 'wet', type: 'sine', f: f * 1.5, f1: together, g: .35, a: .004, d: .35, vol: .16, pan: 1 });
+    }
     if (e.kind === 'boss' || e.kind === 'player') this.boom(t, .1, pan);
     const at = k => Math.max(t + .05, this.grid(k));
     const up = (n, v) => {
@@ -1322,7 +1335,10 @@ const FX = {
 
   collide(e, t) {
     this.stalls();
-    if (e.k === 'start') {
+    if (e.k === 'open') {
+      this.toll(t, 38, { size: 1.2 });
+      this.note({ t: t + .02, bus: 'wet', type: 'noise', a: 1.05, d: .05, vol: .2, cut: 180, cut1: 5600, cg: 1.1, ft: 'bandpass', q: 1.2, must: true });
+    } else if (e.k === 'start') {
       this.charge?.cut(.02);
       this.rush?.cut(.02);
       this.charge = this.rush = null;
@@ -1331,7 +1347,7 @@ const FX = {
       this.mix();
       this.dk = { until: 0, depth: 1 };
       this.duckG.gain.cancelScheduledValues(t);
-      this.duckG.gain.setTargetAtTime(1, t, .3);
+      this.duckG.gain.setTargetAtTime(0, t, .08);
       const T = Math.max(.5, MERGE - clamp(num(this.m.fall), 0, MERGE) - .36);
       const parts = [this.chirp(t, T)];
       for (const [i, [m, goal]] of [[38, 57], [45, 61], [50, 64], [53, 69], [57, 70], [62, 73]].entries()) parts.push(this.note({ t: t + .02, bus: 'choir', type: 'sawtooth', f: hz(m), f1: hz(goal), g: T, uni: 9 + i, a: .93 * T, h: .05 * T, d: .05, vol: .62, pan: (i / 5 - .5) * 1.3, sing: 1 + i % 2, stop: true, must: true }));
@@ -1341,6 +1357,7 @@ const FX = {
     } else if (e.k === 'merge') {
       this.fell = true;
       this.mix();
+      this.duckG.gain.setTargetAtTime(1, t + .6, .4);
       const early = !!this.pair && this.c.currentTime < this.pairEnd + .1;
       this.pair?.cut(.012);
       this.pair = null;

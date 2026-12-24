@@ -1,28 +1,24 @@
 // The end of a won run, directed like a film.
 import { mix, mix3, s01, soft, look } from './cards.js';
 import { clamp, add } from './physics.js';
+import { HOUR, MASS, orbit } from './twin.js';
 
-export const OPEN = .85;
-export const MERGE = 4.6;
-const SEED = .22, ASIDE = 1.2;
-const MASS = .62, POW = .3, WIDE = 8.4, TURN = 1 - 1.5 * POW;
+export const OPEN = HOUR.open;
+export const GO = HOUR.go;
+export const MERGE = HOUR.merge;
 
 // Place a point by its polar angle, elevation, and radius.
 const polar = (ang, lift, R) => [Math.cos(ang) * Math.cos(lift) * R, Math.sin(lift) * R, Math.sin(ang) * Math.cos(lift) * R];
 
 export class Fall {
-  // Save the death point and the camera orientation for the film.
-  constructor(at, cam, still = false) {
+  // Save the death point and second hole's orbit direction.
+  constructor(at, cam, still = false, a0 = 0) {
     this.still = still;
     this.at = at.slice();
-    this.ang = Math.atan2(cam.E[2], cam.E[0]);
-    this.lift = Math.asin(clamp(cam.E[1] / cam.R, -1, 1));
-    this.R = cam.R;
-    const from = Math.atan2(at[2], at[0]) - this.ang;
+    this.a0 = a0;
+    const from = Math.atan2(at[2], at[0]) - a0;
     this.from = Math.atan2(Math.sin(from), Math.cos(from));
-    this.side = this.from < 0 ? -1 : 1;
-    this.a0 = this.ang + this.side * ASIDE;
-    this.y0 = .5;
+    this.y0 = still ? 0 : .5;
     this.sep = 6.6;
   }
 
@@ -30,26 +26,16 @@ export class Fall {
   eye(f) {
     if (this.still) return this.at.slice();
     const k = soft(.08, OPEN, f), r0 = Math.hypot(this.at[0], this.at[2]);
-    const r = mix(r0, this.sep, k), a = this.ang + mix(this.from, this.side * ASIDE, k);
+    const r = mix(r0, this.sep, k), a = this.a0 + this.from * (1 - k);
     return [Math.cos(a) * r, mix(this.at[1], this.y0, k), Math.sin(a) * r];
   }
 
   // Describe the opening second hole at film time f.
   twin(f) {
     if (f < OPEN || f >= MERGE) return null;
-    if (this.still) {
-      const a = this.ang + 1.75;
-      return { p: [Math.cos(a) * 6.4, 0, Math.sin(a) * 6.4], m: MASS, a: 1 };
-    }
-    const T = MERGE - OPEN, x = f - OPEN, go = x - .5 * (1 - Math.exp(-x / .5));
-    const left = Math.max(1e-4, 1 - go / (T - .5));
-    const distance = mix(this.sep, WIDE, soft(0, 1.3, x)) * left ** POW;
-    const ang = this.a0 + 2.1 * (T - .5) / TURN * (1 - left ** TURN);
-    return {
-      p: [Math.cos(ang) * distance, this.y0 * s01(2.4, OPEN, f), Math.sin(ang) * distance],
-      m: MASS,
-      a: SEED + (1 - SEED) * s01(OPEN, OPEN + 1.1, f)
-    };
+    const twin = orbit(f, this.a0, this.still, { p: [0, 0, 0], m: MASS, a: 1 });
+    if (this.still) twin.a = 1;
+    return twin;
   }
 
   // Ease the merged hole's mass toward its final weight.
@@ -81,14 +67,13 @@ export class Fall {
   // Direct the camera from the player's seat into the merger.
   cam(f, cam) {
     const far = mix(1, 1.65, s01(1.25, .5, cam.aspect));
-    if (this.still) {
-      if (f < OPEN) return cam;
-      return look(polar(this.ang, .42, 17 * far), [0, -1.5, 0], cam.aspect, cam.focal);
-    }
-    const k = soft(-.5, 2.3, f), t = f - MERGE, back = s01(.2, 3.4, f);
-    const radius = mix(this.R, 17.5 * far, back) - 2.2 * s01(3.2, 4.6, f) + 1.6 * soft(0, 2, t);
-    const E = polar(this.ang + .1 * f * k - .16 * k, mix(this.lift, .46, back) - .12 * soft(.1, 2, t), radius);
-    const goal = look(E, [0, mix(0, -1.9, back), 0], cam.aspect, cam.focal);
+    if (f < MERGE) return cam;
+    const t = f - MERGE, k = soft(0, 1.5, t);
+    const ang = Math.atan2(cam.E[2], cam.E[0]), seatLift = Math.asin(clamp(cam.E[1] / cam.R, -1, 1));
+    const radius = mix(cam.R, 17.5 * far + 1.6 * soft(0, 2, t), k);
+    const lift = mix(seatLift, .46 - .12 * soft(.1, 2, t), k);
+    const E = polar(ang, lift, radius);
+    const goal = look(E, [0, -1.9, 0], cam.aspect, cam.focal);
     if (k >= 1) return goal;
     return look(goal.E, add(goal.E, mix3(cam.F, goal.F, k)), cam.aspect, cam.focal);
   }
@@ -103,8 +88,8 @@ export class Fall {
 
   // Shape the world fields through the three stages of the fall.
   world(f, w) {
-    const near = s01(2, MERGE, f), t = f - MERGE;
-    w.quiet = mix(w.quiet, .35, s01(.2, 1.2, f));
+    const near = s01(MERGE - 3, MERGE, f), t = f - MERGE;
+    w.quiet = mix(w.quiet, f < MERGE ? .6 : .35, s01(.2, 1.2, f));
     if (t < 0) {
       w.heat = mix(w.heat, .8, near);
       w.vault = mix(w.vault, .6, s01(.1, 1.1, f));
@@ -112,9 +97,9 @@ export class Fall {
       w.twin = this.twin(f);
       if (this.still) return w;
       w.waves = [];
-      if (f > 2) for (let i = 0; i < 2; i++) {
-        const y = ((f - 2) / .9 + i / 2) % 1;
-        w.waves.push({ r: 3 + 9 * y, k: .3 * s01(2, 4.4, f) * (1 - y) * s01(0, .12, y) });
+      if (f > MERGE - 3) for (let i = 0; i < 2; i++) {
+        const y = ((f - (MERGE - 3)) / .9 + i / 2) % 1;
+        w.waves.push({ r: 3 + 9 * y, k: .3 * s01(MERGE - 3, MERGE - .2, f) * (1 - y) * s01(0, .12, y) });
       }
       return w;
     }

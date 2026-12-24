@@ -10,8 +10,8 @@ import { Hud } from './hud.js';
 import { Game, Bot, ACTS } from './game.js';
 import { Title } from './title.js';
 import { End } from './end.js';
-import { Cards, cards, calm, mix, mix3, s01, soft, tell, touch, wide as span } from './cards.js';
-import { Fall, OPEN, MERGE } from './fall.js';
+import { Cards, cards, calm, mix, mix3, s01, soft, tell, wide as span } from './cards.js';
+import { Fall, OPEN, GO, MERGE } from './fall.js';
 import { playGlass, playWords } from './play.js';
 import { drawTrace, drawBolts, drawRide, drawChain, clearBolts } from './light.js';
 import { COL, PERKS, ENTER, objects } from './scene.js';
@@ -53,7 +53,7 @@ let S, cams = [camera(0, .17)];
 function fresh(phase, mode = 'solo') {
   return {
     phase, mode, g: new Game({ seed: (Math.random() * 2 ** 31) | 0, mode }), scr: null, demo: false, bots: [], sparks: new Sparks(1600), cine: null, held: [], later: null, back: null, close: null, gate: null, pops: [],
-    t: 0, rest: 9, hurry: false, skip: 0, rung: null, idle: 0, shown: 0, dawn: 0, dusk: 0, shake: 0, kick: 0, punch: 0, shock: 0, seat: 0, flash: 0, heat: 0, jet: 0, focus: 0, palette: 0, eyes: 0, stare: 0, bump: 0, box: 0, n: 0, fell: 0, linger: 0, hush: 0,
+    t: 0, hurry: false, rung: null, idle: 0, shown: 0, dawn: 0, dusk: 0, shake: 0, kick: 0, punch: 0, shock: 0, seat: 0, flash: 0, heat: 0, jet: 0, focus: 0, palette: 0, eyes: 0, stare: 0, bump: 0, box: 0, n: 0, fell: 0, linger: 0, hush: 0,
     choir: 0, base: 0, blaze: 0, vault: 1, spark: null, waves: [], turn: null, fall: null, count: null, told: new Set(), feed: 0,
     at: [.5, .5], wave: 9, p2: [0, 0], keys: {}, padFire: false, home: 1, near: 1, intro: null, want: false, tapped: false
   };
@@ -263,7 +263,7 @@ function room(d, text, h, spots, secs = 2, i = 0, from = 0) {
   }).reduce((a, b) => b.cost < a.cost ? b : a).y;
 }
 
-const LABEL = { SLINGSHOT: 'Slingshot', BACKSTAB: 'From behind', 'FULL CIRCLE': 'Full circle', COMET: 'Comet' };
+const LABEL = { SLINGSHOT: 'Slingshot', BACKSTAB: 'From behind', 'FULL CIRCLE': 'Full circle', COMET: 'Comet', BETWEEN: 'Between two holes' };
 
 function say(text, o = {}, i = 0) {
   if (S.phase !== 'play') return;
@@ -338,7 +338,7 @@ function apply(e) {
       k.shell(e.at, [1, .95, .85], e.kind === 'bolt' ? 14 : big ? 46 : 26);
       shake(big ? .75 : .42);
       ripple(big ? .9 : .5, e.at, i);
-      if (e.label && e.label !== 'CURVED' && !(e.label === 'CHAIN' && e.chain < 2) && !S.cine) say(e.label === 'CHAIN' ? 'Chain of ' + e.chain : LABEL[e.label] || e.label, { sub: e.bend >= 20 ? Math.round(e.bend) + '° of bend' : '' }, i);
+      if (e.label && e.label !== 'CURVED' && !(e.label === 'CHAIN' && e.chain < 2) && !S.cine) say(e.label === 'CHAIN' ? 'Chain of ' + e.chain : LABEL[e.label] || e.label, { sub: e.bend >= 20 ? Math.round(e.bend) + '° of bend' : '', bold: e.label === 'BETWEEN' }, i);
       break;
     }
     case 'blast':
@@ -362,6 +362,15 @@ function apply(e) {
     case 'lost':
       k.burst(e.at, COL.diver, 40, 2, { swirl: 1 });
       say('Lost to the dark', { tone: 'violet', life: .9 });
+      break;
+    case 'gone': {
+      const color = COL[e.kind] || COL.drifter;
+      k.burst(e.at, color, 26, 5, { swirl: 1 });
+      k.shell(e.at, color, 18);
+      break;
+    }
+    case 'swallow':
+      if (e.owner === -1) k.burst(e.at, COL.boss, 20, 2, { swirl: 1 });
       break;
     case 'heat':
       if (e.quasar) {
@@ -464,19 +473,24 @@ function stare(cam, t) {
 function film() {
   const g = S.g;
   if (g.fall === null || g.over && !S.fall) return;
-  const still = calm();
-  if (S.fall && S.fall.still !== still) { S.fall.still = still; S.dusk = 1; }
-  if (!S.fall) S.fall = new Fall(g.boss.fell, g.cam(0), still);
+  if (!S.fall) S.fall = new Fall(g.boss.fell, g.cam(0), g.gentle, g.a2);
   const f = g.fall;
   if (S.hurry && g.skipFall()) S.hurry = false;
-  if (f >= .45 && !S.fall.start) {
+  if (f >= MERGE - 3.2 && !S.fall.start) {
     S.fall.start = true;
     if (S.phase === 'play') snd.play({ type: 'collide', k: 'start' });
   }
   if (f >= OPEN && !S.fall.open) {
     S.fall.open = true;
+    if (S.phase === 'play') snd.play({ type: 'collide', k: 'open' });
     if (f < MERGE) shake(1);
     if (calm()) S.sparks.clear();
+  }
+  if (f >= GO && !S.fall.go) {
+    S.fall.go = true;
+    const sub = 'Shoot between them. Everything counts double.';
+    say('Two holes', { sub, life: 2.4, bold: true });
+    tell('Two holes', sub);
   }
   if (f >= MERGE && !S.fall.merge) {
     S.fall.merge = true;
@@ -522,7 +536,6 @@ function input(dt) {
 export function frame(dt, raw = 16) {
   const was = S;
   S.t += dt;
-  S.rest += dt;
   S.idle += dt;
   if (S.phase !== 'end') gfx.pace(raw);
   setAspect();
@@ -603,6 +616,7 @@ function screen(dt) {
 // ---- part 5: the fight, the bots' run, the rides
 function fight(dt) {
   const g = S.g, was = S, live = S.phase === 'play', duel = S.mode === 'duel', still = calm();
+  if (g.fall === null) g.still = still;
   if (duel && (S.hitDone || S.close?.one)) S.fell += dt;
   const broken = o => o.type === 'player' && S.fell > 0 ? { ...o, a: 0, f: Math.max(.001, 1 - S.fell / 1.25) } : o;
   if (S.cine) {
@@ -678,14 +692,14 @@ function fight(dt) {
     if (text !== 'Quasar' || g.quasar > 0) say(text, o, i);
   }
 
-  const c = S.cine, slow = c || S.back ? .3 : g.over ? 1 : g.rate ?? 1, B = g.boss?.hp > 0 ? g.boss : null, p0 = g.players[0], quasar = g.quasar > 0;
+  const c = S.cine, slow = c || S.back ? .3 : g.over ? 1 : g.rate ?? 1, B = g.boss?.hp > 0 ? g.boss : null, p0 = g.players[0], quasar = g.quasar > 0, dancing = g.dance && !c && !S.back;
   const filmShows = !!S.fall && !c && !S.back;
   const well = filmShows ? S.fall.well(g.fall) : null;
   S.sparks.step(dt * slow, well);
   if (filmShows && !still) {
     const twin = S.fall.twin(g.fall);
     if (twin && twin.a >= .3) {
-      S.feed += dt * slow * 170;
+      S.feed += dt * slow * (dancing ? 60 : 170);
       const n = Math.floor(S.feed);
       S.feed -= n;
       for (let i = 0; i < n; i++) S.sparks.stream(twin.p, twin.m, well?.v);
@@ -694,7 +708,7 @@ function fight(dt) {
   for (const p of S.pops) p.t += dt * (c ? .4 : 1);
   S.pops = S.pops.filter(p => p.t < 1.15);
   for (const d of decks) d.step(dt);
-  S.shown = S.count
+  S.shown = S.count && g.fall >= MERGE
     ? mix(S.count.from, p0.score, s01(MERGE + .5, MERGE + 1.7, g.fall || 0))
     : Math.abs(p0.score - S.shown) < 1 ? p0.score : to(S.shown, c && !S.hitDone ? S.shown : p0.score, 12, dt);
   S.focus = to(S.focus, live && !duel && p0.focusing && !c ? 1 : 0, 11, dt);
@@ -722,7 +736,7 @@ function fight(dt) {
   S.jet = to(S.jet, quasar && (!g.boss || B) ? 1 : 0, quasar ? 3 : 5, dt);
   if (S.jet < .004 && !quasar) S.jet = 0;
   S.palette = to(S.palette, duel ? 1 : Math.min(2, Math.max(0, g.act)), .9, dt);
-  const slain = g.boss?.hp <= 0, away = c || S.back || slain || g.over || (S.intro && S.intro.k > .06);
+  const slain = g.boss?.hp <= 0, away = c || S.back || slain && !dancing || g.over || (S.intro && S.intro.k > .06);
   S.near = duel && c ? 0 : clamp(S.near + (away ? -dt / .14 : dt / .24), 0, 1);
   S.home = s01(0, 1, S.near);
   const up = decks.some(d => d.word?.t > 0 || d.leaf?.t > 0 && d.leaf.out < 0);
@@ -762,8 +776,11 @@ function fight(dt) {
       const v = V[i];
       v.objs = objects(g, S.close?.one ? S.close.i : i);
       if (S.fall) {
-        if (g.fall >= OPEN) v.objs = [];
-        else v.objs = v.objs.map(o => o.type === 'boss' ? { ...o, p: S.fall.eye(g.fall), f: Math.max(.001, 1 - g.fall / OPEN) } : o);
+        if (g.fall < OPEN) v.objs = v.objs.filter(o => o.type === 'boss').map(o => ({ ...o, p: S.fall.eye(g.fall), f: Math.max(.001, 1 - g.fall / OPEN) }));
+        else {
+          v.objs = v.objs.filter(o => o.type !== 'boss');
+          if (g.fall < GO) v.objs = [];
+        }
       }
       if (S.close?.one) v.objs = v.objs.map(broken);
       if (S.close?.one) v.cam = dive(S.close.from, still ? 0 : S.close.k, true);
@@ -777,6 +794,7 @@ function fight(dt) {
         if (S.back) v.cam = flyBack(S.back, v.cam, S.back.k);
         if (S.close && !still) v.cam = dive(v.cam, S.close.k);
       }
+      if (filmShows && world.twin) v.cam.twin = world.twin;
       for (const o of v.objs) if (o.type === 'feather') o.r = Math.min(o.r, .15 * len(sub(o.p, v.cam.E)));
       if (!duel && live && g.card > 0 && g.act < 2) {
         const b = decks[0].box(v.asp), grown = Math.max(.001, s01(.45, 0, g.card));
@@ -797,8 +815,8 @@ function fight(dt) {
         v.tr = g.trace(i);
         drawTrace(lines, v.tr, i, { focus: S.focus, alpha: S.home });
       }
-      const alpha = S.back || slain ? 0 : S.intro ? 1 : S.home;
-      drawBolts(lines, slain ? [] : bolts, S.back ? -1 : i, v.cam, alpha);
+      const alpha = S.back || slain && !dancing ? 0 : S.intro ? 1 : S.home;
+      drawBolts(lines, slain && !dancing ? [] : bolts, S.back ? -1 : i, v.cam, alpha);
       S.sparks.draw(lines, S.close?.one ? 0 : S.back ? s01(.5, 1, S.back.k) : 1);
       if (duel) v.fx = { hurt: still || S.close?.one ? 0 : g.players[i].hurt * .7 * calmed, focus: 0, shock: S.seat === i ? fx.shock : 0 };
       if (!S.back && !S.close?.one) {
@@ -828,7 +846,7 @@ function fight(dt) {
   }
   world.bars = S.box * .11;
   const riding = c || S.back;
-  world.detail = filmShows ? .9 : g.boss?.form === 1 && !riding ? feathers >= 2 ? .8 : .85 : S.intro || B && !riding ? S.jet > 0 ? .8 : .85 : c ? S.cineOf.kind === 'boss' ? .6 : .8 : g.boss && S.back ? .85 : S.jet > 0 ? .85 : g.things.filter(q => q.flash > 0).length > 2 ? .9 : (S.mode !== 'duel' && g.act === 1 ? .95 : 1);
+  world.detail = filmShows ? dancing ? .85 : .9 : g.boss?.form === 1 && !riding ? feathers >= 2 ? .8 : .85 : S.intro || B && !riding ? S.jet > 0 ? .8 : .85 : c ? S.cineOf.kind === 'boss' ? .6 : .8 : g.boss && S.back ? .85 : S.jet > 0 ? .85 : g.things.filter(q => q.flash > 0).length > 2 ? .9 : (S.mode !== 'duel' && g.act === 1 ? .95 : 1);
   lines.end();
   G.end();
   cams = V.map(v => v.cam);
@@ -851,9 +869,8 @@ function fight(dt) {
   if (c) ride(c, S.cineOf);
   else if (S.back) ride(S.back.c, S.back.e, 1 - s01(0, .3, S.back.k));
   if (S.count && g.fall >= MERGE) tally();
-  offer(dt);
   if (S.demo && !c) sign();
-  snd.mood({ scene: c ? 'cine' : S.demo ? 'title' : g.boss ? 'boss' : 'play', heat: g.heat, quasar: g.quasar, focus: S.focus, act: g.act, cam: cams[0], ...(live && !duel ? { choir: S.choir, fall: g.fall } : {}) });
+  snd.mood({ scene: c ? 'cine' : S.demo ? 'title' : g.boss ? 'boss' : 'play', heat: g.heat, quasar: g.quasar, dance: g.dance, focus: S.focus, act: g.act, cam: cams[0], ...(live && !duel ? { choir: S.choir, fall: g.fall } : {}) });
   snd.bolts(live && !c ? g.bolts : []);
   if (chan && ++S.n % 2 === 0) chan.postMessage(snapshot(V[0], world, { ...fx, from: undefined }));
 }
@@ -880,18 +897,14 @@ function tally() {
   const f = S.g.fall, k = s01(MERGE + .5, MERGE + .8, f), a = hud.a, h = Math.min(.13, .16 * a);
   const size = h * (calm() ? 1 : 1 + .06 * Math.sin(Math.PI * s01(MERGE + 1.5, MERGE + 1.9, f)));
   hud.say(num(S.shown), 0, -.83, size, { align: 'center', even: true, alpha: k, extra: .06, color: '#fff0d2', glow: hud.u * .02, back: .8 });
-  if (S.count.bonus > 0) hud.say('+' + num(S.count.bonus) + ' for speed', 0, -.945, Math.min(.034, .05 * a), { align: 'center', alpha: k, color: '#ffd38a', back: .7 });
-}
-
-// Offer a skip while the collision is in progress.
-function offer(dt) {
-  const g = S.g, on = S.phase === 'play' && S.fall && !S.cine && !S.back && g.fall >= 2 && g.fall < MERGE - .4 && S.rest > .8;
-  S.skip = to(S.skip, on ? 1 : 0, 9, dt);
-  if (S.skip > .01) hud.say(touch() ? 'Tap to skip' : 'Click to skip', 0, -.92, .034, { align: 'center', alpha: .8 * S.skip, back: .8 });
+  if (S.count.bonus > 0 || S.g.danced > 0) {
+    const line = '+' + num(S.count.bonus) + ' for speed' + (S.g.danced > 0 ? ', +' + num(S.g.danced) + ' between the holes' : '');
+    hud.say(line, 0, -.945, Math.min(.034, (2 * a - .24) / span(line, 1)), { align: 'center', alpha: k, color: '#ffd38a', back: .7 });
+  }
 }
 
 function NAMES() {
-  return [...ACTS.map(a => a.name), 'Choose one', 'Duel', 'Quasar', 'Shielded', 'From behind', 'Slingshot', 'Full circle', 'Comet', 'You were hit', 'Lost to the dark', 'It shields itself', 'It burns', 'You brought down the sky', 'The sky fell', 'A rosary', 'A bell', 'Full rosary', 'The bell breaks', 'Chain of 2', 'Chain of 3', 'Chain of 4', 'Chain of 5', 'Chain of 6'];
+  return [...ACTS.map(a => a.name), 'Choose one', 'Duel', 'Quasar', 'Two holes', 'Between two holes', 'Shielded', 'From behind', 'Slingshot', 'Full circle', 'Comet', 'You were hit', 'Lost to the dark', 'It shields itself', 'It burns', 'You brought down the sky', 'The sky fell', 'A rosary', 'A bell', 'Full rosary', 'The bell breaks', 'Chain of 2', 'Chain of 3', 'Chain of 4', 'Chain of 5', 'Chain of 6'];
 }
 
 let chores = null;
@@ -905,6 +918,7 @@ function ready() {
     const asp = wide() / high(), cam = camera(.4, .17, 0, 0, asp);
     const dress = [...Object.keys(PERKS), 'boss'].map((k, i) => ({ type: k === 'boss' ? 'boss' : 'perk', p: k === 'boss' ? [-6, 0, -3] : [0, i, 6], r: 1, c: COL[k], a: i / 3, open: 1, f: 0, pp: cam.E }));
     const show = world => () => {
+      cam.twin = world.twin || null;
       lines.begin(0);
       const v = { cam, x: 0, y: 0, w: 1, h: 1, objs: [...dress, ...['drifter', 'volatile', 'warden', 'comet', 'diver', 'player'].map((type, i) => ({ type, p: [2 * i - 5, 2, 4], r: .8, c: COL[type] || COL.player0, a: 1, open: 0, f: i % 2 ? .5 : 0, pp: cam.E, dir: [1, 0, 0] }))], lines: lines.view(cam, asp) };
       drawTrace(lines, g.trace(0), 0);
@@ -917,13 +931,13 @@ function ready() {
     };
     const words = f => () => { hud.begin(); f(); };
     const small = s => words(() => { for (const h of [.031, .036, .038]) hud.say(s, 0, 0, h, { align: 'center' }); });
-    chores = [warmLenses, show({ palette: 2, eyes: 1, detail: .85 }), show({ palette: 2, eyes: 1, detail: .8 }), show({ palette: 2, eyes: 1, detail: .6 }), show({ jet: .5, detail: .85 }), show({ detail: 1 }), show({ detail: .95 }), show({ twin: { p: [5, 0, 0], m: .6, a: 1 }, detail: .9 })];
+    chores = [warmLenses, show({ palette: 2, eyes: 1, detail: .85 }), show({ palette: 2, eyes: 1, detail: .8 }), show({ palette: 2, eyes: 1, detail: .6 }), show({ jet: .5, detail: .85 }), show({ detail: 1 }), show({ detail: .95 }), show({ twin: { p: [5, 0, 0], m: .6, a: 1 }, detail: .9 }), show({ twin: { p: [5, 0, 0], m: .6, a: 1 }, detail: .85 })];
     for (const name of NAMES()) chores.push(() => Cards.warm(name));
     for (const act of ACTS) for (const sentence of act.sub.match(/[^.]+\./g)) chores.push(small(sentence));
     for (const [k, [a, b]] of Object.entries(PERKS)) {
       chores.push(small(a), small(b), words(() => hud.sign(k, 50, 50, Math.max(13, .036 * hud.u))));
     }
-    for (const s of ['Double score. Time is yours.', 'Minus 250. Shoot its shots down.', 'Heavy shots break through', 'Curve in from behind, or hold and release a heavy shot', 'Charging', 'Shoot it down', 'in a row', 'degrees of bend', 'Double score']) chores.push(small(s));
+    for (const s of ['Double score. Time is yours.', 'Shoot between them.', 'Everything counts double.', 'Minus 250. Shoot its shots down.', 'Heavy shots break through', 'Curve in from behind, or hold and release a heavy shot', 'Charging', 'Shoot it down', 'in a row', 'degrees of bend', 'Double score', '+0123456789 for speed, +0123456789 between the holes']) chores.push(small(s));
     for (const h of [.084, .0745, .07, .05, .056, .053, .046, .15]) chores.push(words(() => hud.say('0123456789,', 0, 0, h, { align: 'center', even: h === .084 || h === .0745 || h === .056 || h === .15, bevel: h > .054 || h === .05 })));
     for (const [text, scale] of [['0123456789,', 1], ['+', 1.06]]) chores.push(words(() => {
       const tallySize = Math.min(.13, .16 * hud.a), tallyOptions = { align: 'center', even: true, alpha: 1, extra: .06, color: '#fff0d2', glow: hud.u * .02, back: .8 };
@@ -943,7 +957,8 @@ function snapshot(v, world, fx) {
     objs: S.scr ? [] : c ? v.objs : objects(g, -1), boss: g.boss && { hp: g.boss.hp, max: g.boss.max, form: g.boss.form }, quasar: g.quasar,
     cine: c ? { cam: v.cam, bolt: S.hitDone ? null : c.bolt(), deg: c.degrees } : null,
     players: g.players.map((p, i) => ({ E: g.posOf(i), ang: g.angAt(i, g.t), lift: p.lift, mx: p.mx, my: p.my, aspect: p.aspect, score: p.score, hp: p.hp, combo: p.combo })),
-    bolts: (g.fall === null ? g.bolts : []).map(({ id, owner, heavy, p }) => ({ id, owner, heavy, p })),
+    bolts: (g.fall === null || g.dance ? g.bolts : []).map(({ id, owner, heavy, p }) => ({ id, owner, heavy, p })),
+    dance: g.dance,
     lit: S.mode === 'duel' ? undefined : g.lit,
     fall: g.fall,
     rings: g.rings.map(r => ({
@@ -996,12 +1011,11 @@ function start() {
 }
 
 function down() {
-  S.rest = 0;
   if (S.phase === 'title') { start(); return; }
   if (S.cine) { if (S.cine.k > .15) S.cine.skip(); return; }
   if (S.phase !== 'play') return;
   if (S.back) { S.want = true; S.tapped = false; return; }
-  if (S.g.fall !== null) { if (S.skip > .3) S.g.skipFall(); return; }
+  if (S.g.fall !== null) { if (S.g.dance) S.g.press(0); return; }
   if (S.intro && S.intro.skip < 0 && S.intro.t < 1.7) { S.intro.skip = 0; return; }
   S.g.press(0);
 }

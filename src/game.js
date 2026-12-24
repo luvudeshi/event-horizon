@@ -1,4 +1,5 @@
 import { camera, aimDir, stepBolt, refine, solve, solveRound, solveBehind, contact, headOn, project, mouseFor, add, sub, mul, dot, len, nrm, cross, clamp, SPEED, STEP } from './physics.js';
+import { HOUR, orbit as secondOrbit } from './twin.js';
 
 export const TICK = 1 / 120;
 
@@ -9,17 +10,18 @@ export const ACTS = [
 ];
 
 const DUEL = { name: 'Duel', sub: 'First to five hits.', len: 75, bend: 1.7, trace: .6, assist: .018 };
+const DANCE = { name: 'Two holes', sub: 'Shoot between them.', len: 14, bend: 1.7, trace: 1.05, assist: .014 };
 export const PERKS = { split: 'Three-way shot', blast: 'Every kill explodes', echo: 'Shots repeat', lens: 'Longer trace' };
 
 const CARD = 2.1, PICK = 6, RELOAD = .28, BODY = .95, FULL = 8, MOST = 12, SLOW = .22, FREEZE = .05, HOLD = .18, FOCUS_TIME = 1.8;
 const HEAVY_COST = .45, HEAVY_RAD = .4, FRONT = Math.cos(70 / 57.2958), REEL = 2.1, QUASAR = 7, BLAST = 2.6, CINE_GAP = 11, BOSS_HP = 8;
 const SEATS = [.17, .52, .10], BOSS_RAD = [1.9, 1.7], FORM_HP = 5, FORM_SAFE = 2.1, FORM_REEL = .5, FORM_LEFT = 16;
-const FEATHER = { charge: 2.4, gap: .22, life: 1.9, rad: .9, heavy: 1.4, near: 3, pts: 120, back: .35 }, FALL = 6.6, MERGE = 4.6, RINGS = [3.6, 4.6, 6.4];
+const FEATHER = { charge: 2.4, gap: .22, life: 1.9, rad: .9, heavy: 1.4, near: 3, pts: 120, back: .35 }, RINGS = [3.6, 4.6, 6.4];
 const LIT = [[.4, .1], [.86, .03], [1.06, .035]];
 const KIND = {
   drifter: { rad: .68, pts: 100 }, volatile: { rad: .74, pts: 120 }, warden: { rad: .9, pts: 200 },
   comet: { rad: .76, pts: 400 }, diver: { rad: .7, pts: 220 }, perk: { rad: 1.1, pts: 0 }, boss: { rad: BOSS_RAD[0], pts: 500 },
-  bead: { rad: .62, pts: 130 }, bell: { rad: 1.25, pts: 900 }
+  bead: { rad: .62, pts: 130 }, bell: { rad: 1.25, pts: 900 }, plume: { rad: .72, pts: 150 }
 };
 
 export function rng(seed) {
@@ -75,6 +77,14 @@ export class Game {
     this.shown = 0;
     this.lit = 0;
     this.fall = null;
+    this.still = false;
+    this.gentle = false;
+    this.a2 = 0;
+    this.danced = 0;
+    this.passed = false;
+    this.danceStarted = false;
+    this.merged = false;
+    this.mergeAt = null;
     const player = (ang, lift) => ({
       ang, lift, mx: 0, my: 0, aspect: 1.7, cool: 0, score: 0, combo: 0, mult: 1, best: 0,
       hp: mode === 'duel' ? 5 : 3, shots: 0, hits: 0, bent: 0, hurt: 0,
@@ -93,7 +103,7 @@ export class Game {
   drain() { const events = this.events; this.events = []; return events; }
 
   setRules() {
-    const A = this.mode === 'duel' ? DUEL : ACTS[clamp(this.act, 0, 2)];
+    const A = this.fall !== null ? DANCE : this.mode === 'duel' ? DUEL : ACTS[clamp(this.act, 0, 2)];
     const lens = this.players[0].perks.includes('lens');
     this.rules = { ...A, trace: A.trace * (lens ? 1.4 : 1), assist: A.assist + (lens ? .014 : 0) };
   }
@@ -119,6 +129,28 @@ export class Game {
   posOf(i, t = this.t) {
     return camera(this.angAt(i, t), this.liftAt(i, t)).E;
   }
+
+  second(t = this.t) {
+    if (this.fall === null) return null;
+    const f = this.fall + t - this.t;
+    if (f < HOUR.open || f >= HOUR.merge) return null;
+    return secondOrbit(f, this.a2, this.gentle);
+  }
+
+  pullers(t0 = this.t) {
+    if (this.fall === null) return null;
+    const cache = [], fall = this.fall, now = this.t;
+    return u => {
+      const step = Math.round(u / STEP);
+      if (cache[step] !== undefined) return cache[step];
+      const f = fall + t0 - now + step * STEP, q = f >= HOUR.open && f < HOUR.merge ? secondOrbit(f, this.a2, this.gentle) : null;
+      const value = q ? { p: q.p, m: q.m * q.a } : null;
+      cache[step] = value;
+      return cache[step];
+    };
+  }
+
+  get dance() { return this.fall !== null && HOUR.go <= this.fall && this.fall < HOUR.merge && !this.over; }
 
   seat(t) {
     const a = this.angAt(0, t), l = this.liftAt(0, t);
@@ -149,7 +181,11 @@ export class Game {
       const k = clamp(age / o.life, 0, 1) * 2 - 1, r = o.r + (14.5 - o.r) * k * k, a = 1.95 * k * o.side;
       return add(mul(o.m, Math.cos(a) * r), o.s, Math.sin(a) * r);
     }
-    if (o.type === 'diver') {
+    if (o.moon) {
+      const q = this.second(t) || this.mergeAt || secondOrbit(HOUR.merge - 1e-6, this.a2, this.gentle);
+      return add(q.p, orbPos(o, age));
+    }
+    if (o.type === 'diver' || o.type === 'plume') {
       const k = clamp(age / o.life, 0, 1), r = 1 + (o.r - 1) * (1 - k ** 1.7), a = o.a + o.w * (1.6 * k + 5 * k ** 3);
       return orbPos({ ...o, r, a, w: 0 }, 0);
     }
@@ -275,7 +311,7 @@ export class Game {
     }
     let best, low = Infinity;
     // Bound the search so a crowded scene can never stall a spawn.
-    for (let i = 0; i < 24; i++) {
+    for (let i = 0; i < (this.fall !== null ? 40 : 24); i++) {
       const o = {
         r: near + this.rand() * (far - near), a: this.rand() * 6.283,
         w: (.09 + this.rand() * .1) * hard * (this.rand() < .5 ? -1 : 1),
@@ -283,8 +319,8 @@ export class Game {
       };
       let bad = others.some(x => len(sub(x, orbPos(o, this.card))) < room) ? 3 : 0;
       for (let j = 0; j < views.length; j++) {
-        const { cam, eye } = views[j], p = orbPos(o, this.card + j * 1.2);
-        if (this.fault(cam, p, eye)) bad += j === 0 ? 3 : 1;
+        const { cam, eye } = views[j], t = t1 + j * 1.2, p = orbPos(o, this.card + j * 1.2);
+        if (this.fault(cam, p, eye, t)) bad += j === 0 ? 3 : 1;
       }
       if (bad < low) { best = o; low = bad; }
       if (bad === 0) return o;
@@ -292,9 +328,14 @@ export class Game {
     return best;
   }
 
-  fault(cam, p, eye = null) {
+  fault(cam, p, eye = null, t = this.t) {
     const q = project(cam, p);
-    return q === null || Math.abs(q[0]) > 1.4 || q[1] > .8 || q[1] < -.78 || q[1] > .56 && Math.abs(q[0]) < .42 ||
+    const two = this.second(t), E = cam.E;
+    const hidden = two && (len(sub(p, two.p)) < 2.2 || (() => {
+      const line = sub(two.p, E), d = sub(p, E), w = dot(d, line) / dot(line, line);
+      return w > 1 && len(sub(d, mul(line, w))) < 2.9 * two.m;
+    })());
+    return q === null || Math.abs(q[0]) > 1.4 || q[1] > .8 || q[1] < -.78 || q[1] > .56 && Math.abs(q[0]) < .42 || hidden ||
       dot(p, cam.E) < -.95 * len(p) * cam.R || len(sub(p, cam.E)) < 5 || eye !== null && Math.hypot(q[0] - eye[0], q[1] - eye[1]) < .46;
   }
 
@@ -422,6 +463,83 @@ export class Game {
     this.pieces();
   }
 
+  danceRoom() { return this.things.length < 8 && this.live().length < 7; }
+
+  dancePut(type, o) {
+    return this.danceRoom() ? this.put(type, o) : null;
+  }
+
+  danceDrifters(n) {
+    for (let k = 0; k < n && this.danceRoom(); k++) this.dancePut('drifter', this.orbit(4.6, 7.8));
+  }
+
+  danceCluster(n) {
+    if (!this.danceRoom()) return;
+    const o = this.orbit(5.2, 6.4, 3);
+    this.dancePut('volatile', o);
+    let placed = 0;
+    for (const [x, y] of [[1, 0], [-1, 0], [0, 1], [0, -1], [2, 0], [-2, 0]]) {
+      if (placed >= n || !this.danceRoom()) break;
+      this.dancePut('drifter', { ...o, a: o.a + x * 1.5 / o.r, r: o.r + y * 1.5 });
+      placed++;
+    }
+  }
+
+  danceMoon() {
+    this.dancePut('drifter', {
+      moon: true, r: 2.3, a: this.rand() * 6.283, w: this.rand() < .5 ? -1.3 : 1.3,
+      inc: (this.rand() - .5), node: this.rand() * 6.283
+    });
+  }
+
+  dancePlume() {
+    if (!this.danceRoom()) return;
+    const o = this.orbit(7, 8);
+    this.dancePut('plume', { ...o, w: Math.sign(o.w), life: 6.5, inc: o.inc * .7 });
+  }
+
+  danceComet() {
+    if (!this.danceRoom()) return;
+    const { n, s, u } = this.seat(this.t), up = this.rand() < .7 ? .7 : -.8;
+    this.dancePut('comet', {
+      r: 5 + this.rand(), life: 5.2, side: this.rand() < .5 ? -1 : 1,
+      m: add(mul(n, Math.cos(up)), u, Math.sin(up)), s
+    });
+  }
+
+  danceWave() {
+    const n = this.wave++ % 6;
+    if (n === 0) { this.danceMoon(); this.danceMoon(); this.danceDrifters(2); }
+    else if (n === 1) this.danceCluster(3);
+    else if (n === 2) { this.danceComet(); this.dancePlume(); this.dancePlume(); }
+    else if (n === 3) { this.danceMoon(); this.danceDrifters(2); }
+    else if (n === 4) { this.dancePlume(); this.dancePlume(); this.dancePlume(); }
+    else { this.danceCluster(2); this.danceComet(); }
+  }
+
+  danceTick(dt) {
+    this.left = Math.max(0, HOUR.merge - this.fall);
+    const two = this.second();
+    if (two) for (const o of this.live()) if (!o.moon && len(sub(this.at(o), two.p)) < 1.1 * two.m) {
+      const at = this.at(o);
+      o.flash = -1;
+      this.emit('swallow', { owner: -1, at });
+    }
+    if (this.left <= 1.6) return;
+    if (!this.danceStarted) {
+      this.danceStarted = true;
+      this.gap = 0;
+      this.danceWave();
+      return;
+    }
+    this.gap += dt;
+    const n = this.live().length, wait = n < 1 ? .2 : n < 3 ? .7 : n < 5 ? 1.6 : Infinity;
+    if (this.gap >= wait && this.danceRoom()) {
+      this.gap = 0;
+      this.danceWave();
+    }
+  }
+
   targets(i) {
     // Future-time positions keep aiming and predictions aligned.
     const t0 = this.t;
@@ -453,20 +571,21 @@ export class Game {
 
   assist(i, from, dir, heavy) {
     const bend = this.rules.bend, grow = heavy ? HEAVY_RAD : 0;
+    const two = this.fall === null ? null : this.pullers(this.t);
     let best = null, cost = this.rules.assist * (heavy ? 1.3 : 1);
     const offer = (d, c) => { if (c < cost) { cost = c; best = d; } };
     for (const T of this.targets(i)) {
       const late = c => c && (!(T.from > 0) || c.t > T.from);
-      const c = contact(from, dir, bend, T.at, (T.rad + grow) * .92);
+      const c = contact(from, dir, bend, T.at, (T.rad + grow) * .92, 2.6, two);
       if (late(c) && !this.isBlocked(T, c, heavy)) return dir;
-      const s = refine(from, dir, bend, T.at, 5, T.rad * .5), a = angle(s.dir, dir);
+      const s = refine(from, dir, bend, T.at, 5, T.rad * .5, two), a = angle(s.dir, dir);
       if (s.dist < T.rad && a < cost) {
         if (T.from > 0) {
-          const meeting = contact(from, s.dir, bend, T.at, T.rad + grow);
+          const meeting = contact(from, s.dir, bend, T.at, T.rad + grow, 2.6, two);
           if (!late(meeting)) continue;
         }
         if (T.shield > 0 && !heavy) {
-          const k = contact(from, s.dir, bend, T.at, T.rad);
+          const k = contact(from, s.dir, bend, T.at, T.rad, 2.6, two);
           if (k && this.isBlocked(T, k, heavy)) offer(s.dir, cost * .999);
           else offer(s.dir, a);
         } else offer(s.dir, a);
@@ -474,7 +593,7 @@ export class Game {
       if (T.shield > 0 && !heavy) {
         const n = nrm(mul(from, -1)), e = nrm(add(dir, n, -dot(dir, n)));
         for (const k of [.35, -.35, .7, -.7, 1, -1]) {
-          const d = nrm(add(dir, e, k * this.rules.assist)), q = contact(from, d, bend, T.at, T.rad * .95);
+          const d = nrm(add(dir, e, k * this.rules.assist)), q = contact(from, d, bend, T.at, T.rad * .95, 2.6, two);
           if (late(q) && !this.isBlocked(T, q, heavy)) offer(d, Math.abs(k) * this.rules.assist * .99);
         }
       }
@@ -483,7 +602,7 @@ export class Game {
   }
 
   press(i) {
-    if (this.fall !== null) return false;
+    if (this.fall !== null && !this.dance) return false;
     const ok = this.fire(i), p = this.players[i];
     if (!p.down) {
       p.down = true;
@@ -513,7 +632,7 @@ export class Game {
 
   fire(i, heavy = false) {
     const p = this.players[i];
-    if (this.over || this.fall !== null || this.card > 0 || p.cool > 0 && !heavy) return false;
+    if (this.over || this.fall !== null && !this.dance || this.card > 0 || p.cool > 0 && !heavy) return false;
     p.cool = RELOAD;
     const pick = this.phase === 'pick', vol = { live: 0, hit: false, free: pick, boss: false };
     p.last = vol;
@@ -536,7 +655,7 @@ export class Game {
   shoot(from, dir, owner, heavy = false, vol = null, up = [0, 1, 0]) {
     if (vol) vol.live++;
     const b = {
-      id: ++this.ids, owner, heavy, vol, up, t: 0, rem: 0, n: 0, bent: 0, kills: 0,
+      id: ++this.ids, owner, heavy, vol, up, t: 0, t0: this.t, rem: 0, n: 0, bent: 0, kills: 0,
       p: from.slice(), v: mul(dir, SPEED), path: [from.slice()], sim: { p: from.slice(), v: mul(dir, SPEED) }
     };
     this.bolts.push(b);
@@ -545,14 +664,21 @@ export class Game {
 
   trace(i) {
     const c = this.cam(i), p = this.players[i], b = { p: c.E.slice(), v: mul(aimDir(c, p.mx, p.my), SPEED) };
-    const T = this.targets(i), heavy = p.focusing, pts = [];
-    let lock = false, dead = false, hit = 0;
+    const T = this.targets(i), heavy = p.focusing, pts = [], two = this.fall === null ? null : this.pullers(this.t);
+    let lock = false, dead = false, hit = 0, between = false;
     const N = Math.round(this.rules.trace * 420);
     // Trace shows raw aim; only the fired volley gets assist.
     for (let n = 0; n < N; n++) {
-      const r = stepBolt(b, this.rules.bend);
+      const r = stepBolt(b, this.rules.bend, STEP, two && two(n * STEP));
       if (r < 1) { pts.push(b.p.slice()); break; }
       if (r > 17 && dot(b.p, b.v) > 0) break;
+      if (!between && two) {
+        const q = two((n + 1) * STEP), a = q && q.p;
+        if (a) {
+          const w = dot(b.p, a) / dot(a, a), l = len(sub(b.p, mul(a, w)));
+          if (w > .1 && w < .9 && l < 1.1 && !T.some(x => len(sub(x.at((n + 1) * STEP), b.p)) < x.rad + (heavy ? HEAVY_RAD : 0))) between = true;
+        }
+      }
       if (n % 5 === 0) {
         pts.push(b.p.slice());
         const t = (n + 1) * STEP;
@@ -565,7 +691,7 @@ export class Game {
         }
       }
     }
-    return { pts, lock, hit };
+    return { pts, lock, hit, between };
   }
 
   step(real) {
@@ -580,7 +706,7 @@ export class Game {
 
   pace(h) {
     // Track hold and focus in real time before scaling world ticks.
-    const p = this.players[0], playing = !this.over && this.card <= 0 && this.fall === null;
+    const p = this.players[0], playing = !this.over && this.card <= 0 && (this.fall === null || this.dance);
     const free = this.quasar > 0 && this.phase !== 'pick';
     if (p.down && playing && !p.focusing) {
       p.held += h;
@@ -636,9 +762,13 @@ export class Game {
     this.things = this.things.filter(o => o.flash >= 0);
     if (this.fall !== null) {
       this.fall += dt;
-      this.nova = Math.max(0, FALL - this.fall);
+      this.left = Math.max(0, HOUR.merge - this.fall);
+      this.nova = Math.max(0, HOUR.end - this.fall);
       this.boss.flash = Math.max(0, 1 - this.fall / 1.5);
-      if (this.fall >= FALL) { this.nova = 0; this.finish(); return; }
+      if (this.fall >= HOUR.merge && !this.merged) this.mergeDance();
+      else if (this.merged) this.mergeRing();
+      if (this.dance) this.danceTick(dt);
+      if (this.fall >= HOUR.end) { this.fall = HOUR.end; this.nova = 0; this.finish(); return; }
     } else if (this.card > 0) {
       this.card -= dt;
       if (this.card <= 0) { this.card = 0; this.emit('go'); }
@@ -660,7 +790,7 @@ export class Game {
         this.players[0].combo = 0;
         this.players[0].mult = 1;
         this.emit('lost', { at: this.at(o) });
-      } else if (o.type === 'comet' && age >= o.life) o.flash = -1;
+      } else if ((o.type === 'comet' || o.type === 'plume') && age >= o.life) o.flash = -1;
     }
     this.things = this.things.filter(o => o.flash >= 0);
     this.echoes = this.echoes.filter(e => {
@@ -692,6 +822,27 @@ export class Game {
     } else this.heat = Math.max(0, this.heat - dt * .009);
     this.spawnTick(dt);
     if (this.boss) this.bossTick(dt);
+  }
+
+  mergeDance() {
+    this.merged = true;
+    this.mergeAt = secondOrbit(HOUR.merge - 1e-6, this.a2, this.gentle);
+    this.emit('merge', {});
+    this.echoes = [];
+    for (const b of this.bolts) {
+      if (b.vol) b.vol.saved = true;
+      this.end(b);
+    }
+    this.mergeRing();
+  }
+
+  mergeRing() {
+    const radius = 3.2 + 9 * (this.fall - HOUR.merge);
+    for (const o of this.live()) if (len(this.at(o)) <= radius) {
+      const at = this.at(o);
+      o.flash = 1;
+      this.emit('gone', { at, kind: o.type });
+    }
   }
 
   bossTick(dt) {
@@ -800,8 +951,6 @@ export class Game {
     if (B.hp <= 0) {
       const bonus = Math.round(this.left) * 60;
       this.players[0].score += bonus;
-      this.fall = 0;
-      this.nova = FALL;
       B.fell = at.slice();
       for (const p of this.players) { this.unfocus(p); p.down = false; }
       if (this.quasar > 0) {
@@ -810,11 +959,27 @@ export class Game {
         this.emit('heat', { quasar: false });
       }
       this.clear();
+      this.things = this.things.slice(-8);
       this.echoes = [];
       for (const x of this.bolts) if (x.owner === 'boss') this.end(x);
       this.glow(3);
       this.emit('bossdown', { at, bonus });
       this.cine(b, at, 'boss', back ? 'BACKSTAB' : this.bendLabel(b), true);
+      this.fall = 0;
+      this.gentle = this.still;
+      const base = this.angAt(0, this.t), diff = Math.atan2(Math.sin(Math.atan2(at[2], at[0]) - base), Math.cos(Math.atan2(at[2], at[0]) - base));
+      const side = diff < 0 ? -1 : 1;
+      this.a2 = base + 1.2 * side;
+      this.rise = { from: this.liftAt(0), to: .45, t0: this.t + (this.gentle ? HOUR.open - .01 : .5), dur: this.gentle ? .01 : 1.5 };
+      this.nova = HOUR.end;
+      this.danced = 0;
+      this.passed = false;
+      this.danceStarted = false;
+      this.merged = false;
+      this.mergeAt = null;
+      this.wave = 0;
+      this.gap = 0;
+      this.setRules();
       this.hitStop(.22, true);
       return;
     }
@@ -861,14 +1026,18 @@ export class Game {
       else this.collide(b, b.sim, this.t);
       return;
     }
-    const s = b.sim, bend = this.rules.bend;
+    const s = b.sim, bend = this.rules.bend, pullers = this.fall === null ? null : this.pullers(b.t0);
     b.t += dt;
     b.rem += dt;
     while (b.rem >= STEP - 1e-12) {
       b.rem = Math.max(0, b.rem - STEP);
       // Snapshot before stepBolt mutates the shared velocity.
-      const [x, y, z] = s.v, r = stepBolt(s, bend), c = cross([x, y, z], s.v);
+      const [x, y, z] = s.v, two = pullers && pullers(b.n * STEP), r = stepBolt(s, bend, STEP, two), c = cross([x, y, z], s.v);
       b.bent += Math.atan2(len(c), x * s.v[0] + y * s.v[1] + z * s.v[2]) * 57.2958;
+      if (two && b.owner !== 'boss') {
+        const w = dot(s.p, two.p) / dot(two.p, two.p), l = len(sub(s.p, mul(two.p, w)));
+        if (w > .1 && w < .9 && l < 1.1) b.between = true;
+      }
       b.n++;
       if (b.n % 6 === 0) b.path.push(s.p.slice());
       if (r < 1) {
@@ -882,7 +1051,9 @@ export class Game {
       if (b.dead) return;
       if (this.over) return;
     }
-    const k = b.rem * Math.sqrt(Math.max(.05, 1 - 1 / len(s.p)));
+    const two = pullers && pullers(b.n * STEP), r = len(s.p);
+    const near = two ? len(sub(s.p, two.p)) : 1;
+    const k = b.rem * Math.sqrt(Math.max(.05, 1 - 1 / r - (two ? two.m / near : 0)));
     b.p = add(s.p, s.v, k);
     b.v = s.v;
   }
@@ -1004,6 +1175,7 @@ export class Game {
 
   hurt(i) {
     const p = this.players[i];
+    if (this.fall !== null) return;
     if (this.mode !== 'duel' && p.hurt > .15) return;
     p.hurt = 1;
     p.combo = 0;
@@ -1021,7 +1193,7 @@ export class Game {
   }
 
   award(b, kind, base, label, at, chain = 1) {
-    const p = this.players[b.owner], bend = Math.round(b.bent), quasar = this.quasar > 0;
+    const p = this.players[b.owner], bend = Math.round(b.bent), quasar = this.quasar > 0, double = quasar || this.dance;
     b.hit = true;
     if (!b.vol.hit && !b.vol.free) p.hits++;
     b.vol.hit = true;
@@ -1029,10 +1201,11 @@ export class Game {
     p.best = Math.max(p.best, p.combo);
     p.bent = Math.max(p.bent, bend);
     p.mult = Math.min(5, 1 + (p.combo - 1) * .25);
-    const pts = Math.round((base + bend * 3) * p.mult * (quasar ? 2 : 1));
+    const pts = Math.round((base + bend * 3) * p.mult * (double ? 2 : 1));
     p.score += pts;
-    this.emit('hit', { i: b.owner, pts, bend, label: label || this.bendLabel(b), at, combo: p.combo, mult: p.mult, kind, heavy: b.heavy, chain, quasar });
-    if (this.mode === 'duel' || kind === 'bolt' || quasar) return;
+    if (this.dance) this.danced += pts;
+    this.emit('hit', { i: b.owner, pts, bend, label: label || this.bendLabel(b), at, combo: p.combo, mult: p.mult, kind, heavy: b.heavy, chain, quasar, double });
+    if (this.fall !== null || this.mode === 'duel' || kind === 'bolt' || quasar) return;
     this.heat = Math.min(1, this.heat + (label !== '' && label !== 'CHAIN' ? .052 : .032));
     if (this.heat >= 1 && this.nova === 0) {
       this.quasar = QUASAR;
@@ -1047,8 +1220,10 @@ export class Game {
     const chain = b.kills;
     o.flash = 1;
     p.kills++;
-    const label = indirect ? 'CHAIN' : back ? 'BACKSTAB' : o.type === 'comet' ? 'COMET' : '';
-    this.award(b, o.type, KIND[o.type].pts + (back ? 250 : 0), label, at, chain);
+    const paid = b.between && !b.paid;
+    const label = paid ? 'BETWEEN' : indirect ? 'CHAIN' : back ? 'BACKSTAB' : o.type === 'comet' ? 'COMET' : '';
+    if (paid) b.paid = true;
+    this.award(b, o.type, KIND[o.type].pts + (back ? 250 : 0) + (paid ? 600 : 0), label, at, chain);
     this.glow();
     if (o.type === 'bead') {
       const ring = this.rings.find(r => r.id === o.ring);
@@ -1110,14 +1285,15 @@ export class Game {
   }
 
   skipFall() {
-    if (this.fall !== null && !this.over && this.fall >= 1 && this.fall < MERGE) {
-      this.fall = MERGE;
+    if (this.fall !== null && !this.over && this.fall >= 1 && this.fall < HOUR.merge) {
+      this.fall = HOUR.merge;
       return true;
     }
     return false;
   }
 
   cine(b, at, kind, label, always = false) {
+    if (this.fall !== null) return;
     if (!always && this.t - this.lastCine < CINE_GAP) return;
     this.lastCine = this.t;
     this.emit('cine', { pts: [...b.path.map(p => p.slice()), b.sim.p.slice()], at: at.slice(), bend: Math.round(b.bent), label, kind, i: b.owner });
@@ -1137,7 +1313,7 @@ export class Bot {
 
   step(g, dt) {
     const p = g.players[this.i];
-    if (g.over || g.card > 0 || g.fall !== null) {
+    if (g.over || g.card > 0 || g.fall !== null && !g.dance) {
       if (p.down) g.release(this.i);
       this.plan = null;
       return;
@@ -1193,12 +1369,13 @@ export class Bot {
     if (!best) return null;
     const heavy = can && best.kind !== 'feather' && (best.shield > .5 || this.rand() < (p.focus > .8 ? .4 : .08) || g.quasar > 0 && this.rand() < .4);
     const time = .75 - .42 * this.skill, lead = time, at = u => best.at(u + lead), start = g.posOf(i, g.t + lead);
-    const behind = best.shield > .5 && !heavy && (best.kind !== 'boss' || this.rand() < .4);
+    const behind = !g.dance && best.shield > .5 && !heavy && (best.kind !== 'boss' || this.rand() < .4);
+    const two = g.fall === null ? null : g.pullers(g.t + lead);
     let s;
     if (behind) {
       s = solveBehind(start, g.rules.bend, at, best.rad, u => g.posOf(i, g.t + lead + u), .342, .01);
       if (!s) return null;
-    } else s = solve(start, g.rules.bend, at, this.rand() * 6);
+    } else s = solve(start, g.rules.bend, at, this.rand() * 6, two);
     if (s.dist > 1.2) return null;
     const err = (1 - this.skill) * .17 * (heavy ? .75 : 1);
     const P = {
@@ -1213,8 +1390,9 @@ export class Bot {
   swap(g, P) {
     if (!P.held || P.swapped) return false;
     const from = g.posOf(this.i);
+    const two = g.fall === null ? null : g.pullers(g.t);
     for (const q of g.targets(this.i)) {
-      const s = refine(from, P.dir, g.rules.bend, q.at, 6, .3);
+      const s = refine(from, P.dir, g.rules.bend, q.at, 6, .3, two);
       if (s.dist < 1) {
         P.q = q;
         P.id = q.thing ? q.thing.id : undefined;
@@ -1238,8 +1416,9 @@ export class Bot {
     if (!T) return false;
     const lead = P.time * (P.heavy && P.held ? Math.max(g.rate, SLOW) : 1);
     const from = g.posOf(this.i, g.t + lead);
+    const two = g.fall === null ? null : g.pullers(g.t + lead);
     if (!P.behind) {
-      const s = refine(from, P.dir, g.rules.bend, u => T.at(u + lead), 5, .2);
+      const s = refine(from, P.dir, g.rules.bend, u => T.at(u + lead), 5, .2, two);
       if (s.dist < 1.5) P.dir = s.dir;
     }
     this.point(g, P, g.t + lead);

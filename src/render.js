@@ -467,7 +467,7 @@ export class Renderer {
       gl.uniform2f(q.u('Far'), far, Math.max(far, pl ? Math.hypot(...pl.p) + pl.r * 2.5 : 0));
       if (pl && pl.p) gl.uniform4f(q.u('PL'), pl.p[0], pl.p[1], pl.p[2], pl.r);
       else gl.uniform4f(q.u('PL'), 0, 0, 0, 0);
-      if (!world.twin) this.objects(q, v);
+      this.objects(q, v);
       tri();
       const L = v.lines;
       if (L) {

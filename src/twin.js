@@ -33,10 +33,11 @@ const baseMiss = new Float64Array(3);
 const oldMiss = new Float64Array(3);
 const trial = new Float64Array(6);
 const perturbed = new Float64Array(3);
+const basisDir = new Float64Array(3);
 const lastPlace = new Float64Array(3);
 const lastDir = new Float64Array(3);
 const lastJ = new Float64Array(6);
-let lastKey = null, lastOk = false;
+let lastKey = null, lastOk = false, basisReady = false;
 
 function stepAt(r) {
   return r < 2.6 ? .045 + .165 * clamp01((r - 1) / 1.6) : clamp(.11 * r - .07, .2, r < 13 ? 1.5 : 3);
@@ -49,7 +50,7 @@ function follow(E, dx, dy, dz, Q, M, x, y, z) {
   end[0] = x - px; end[1] = y - py; end[2] = z - pz;
   for (let i = 0; i < 150; i++) {
     const qx = px - Q[0], qy = py - Q[1], qz = pz - Q[2];
-    const r1 = Math.hypot(px, py, pz), r2 = Math.hypot(qx, qy, qz);
+    const r1 = Math.sqrt(px * px + py * py + pz * pz), r2 = Math.sqrt(qx * qx + qy * qy + qz * qz);
     if (1 / r1 + M / r2 > 1) break;
     if (r1 > far && px * vx + py * vy + pz * vz > 0 && best < 1e8) break;
     const n = r2 / M;
@@ -57,7 +58,7 @@ function follow(E, dx, dy, dz, Q, M, x, y, z) {
     const k1x = py * vz - pz * vy, k1y = pz * vx - px * vz, k1z = px * vy - py * vx;
     const k2x = qy * vz - qz * vy, k2y = qz * vx - qx * vz, k2z = qx * vy - qy * vx;
     const l1 = k1x * k1x + k1y * k1y + k1z * k1z, l2 = k2x * k2x + k2y * k2y + k2z * k2z;
-    const r15 = r1 ** 5, r25 = r2 ** 5, pull = .75 * (dt + dp);
+    const r15 = r1 * r1 * r1 * r1 * r1, r25 = r2 * r2 * r2 * r2 * r2, pull = .75 * (dt + dp);
     vx -= pull * (l1 * px / r15 + M * l2 * qx / r25);
     vy -= pull * (l1 * py / r15 + M * l2 * qy / r25);
     vz -= pull * (l1 * pz / r15 + M * l2 * qz / r25);
@@ -87,7 +88,11 @@ function basis(d, out) {
 }
 
 function tilt(d, a, b, out) {
-  basis(d, trial);
+  if (!basisReady || d[0] !== basisDir[0] || d[1] !== basisDir[1] || d[2] !== basisDir[2]) {
+    basis(d, trial);
+    basisDir[0] = d[0]; basisDir[1] = d[1]; basisDir[2] = d[2];
+    basisReady = true;
+  }
   let x = d[0] + trial[0] * a + trial[3] * b;
   let y = d[1] + trial[1] * a + trial[4] * b;
   let z = d[2] + trial[2] * a + trial[5] * b;
@@ -207,7 +212,7 @@ export function see(E, Q, M, x, y, z, d, key) {
     miss = hunt(E, Q, M, x, y, z, d, false, 9);
     saw.leap = near && (d[0] - lastDir[0]) ** 2 + (d[1] - lastDir[1]) ** 2 + (d[2] - lastDir[2]) ** 2 > 1e-3;
   }
-  saw.miss = miss;
+  saw.miss = Math.sqrt(miss);
   lastPlace[0] = x; lastPlace[1] = y; lastPlace[2] = z;
   lastDir[0] = d[0]; lastDir[1] = d[1]; lastDir[2] = d[2];
   lastJ.set(J);
