@@ -4,7 +4,7 @@ Written by Claude Code from the first version of the game. Junie writes the modu
 
 The complete rules, with no drawing, sound or browser code, so that it can be run without a screen. Every target's place is a pure function of world time; that is what lets the trace, the aim assist, the boss and the bots lead a shot.
 
-**How exact.** Two versions fed the same input must stay equal after every step for thousands of steps: every field, every event, and every random draw. So follow the order of steps, the order of random draws and the order of arithmetic as written (formulas are evaluated left to right as they stand; do not regroup or simplify them). `rand()` below always means `this.rand()`; it is called only where this page says so, and formulas draw in the order they are written, left to right. "Emit x {a, b}" means `this.emit('x', { a, b })`, with the fields in that order. Fields named here are read by other modules and tests: keep every name. Do not add state fields or methods that are not on this page.
+**How exact.** Two versions fed the same input must stay equal after every step for thousands of steps: every field, every event, and every random draw. So follow the order of steps, the order of random draws and the order of arithmetic as written (formulas are evaluated left to right as they stand; do not regroup or simplify them). `rand()` below always means `this.rand()`; it is called only where this page says so, and formulas draw in the order they are written, left to right. "Emit x {a, b}" means `this.emit('x', { a, b })`, with the fields in that order. Fields named here are read by other modules and tests: keep every name. Do not add state fields or methods that are not on this page. **Sections 12 to 20 are the second version of the game (also written by Claude Code). Where they differ from sections 1 to 11, they win. A duel must behave exactly as sections 1 to 11 say: same numbers, same draws, same events.**
 
 Imports from `./physics.js`: camera, aimDir, stepBolt, refine, solve, solveRound, solveBehind, contact, headOn, project, mouseFor, add, sub, mul, dot, len, nrm, cross, clamp, SPEED, STEP. Vectors are `[x, y, z]` arrays; `add(a, b, k = 1)` is a + k·b.
 
@@ -237,3 +237,102 @@ A player made of maths, for the attract screen and the tests. It keeps correctin
 - `swap(g, P)`: when the first shot killed what the heavy one was meant for. False if not P.held or P.swapped. from = g.posOf(i). For each q of g.targets(i): s = refine(from, P.dir, g.rules.bend, q.at, 6, .3); at the first with s.dist < 1: set on P q, id (as above), dir = s.dir, swapped true, time = P.time + .25; point(g, P, g.t); return true. False if none.
 - `point(g, P, t)`: P.goal = mouseFor(g.angAt(i, t), p.lift, p.aspect, nrm(add(P.dir, P.err))).
 - `track(g, P)`: follow the target while the aim settles. T = the first of g.targets(i) with the same kind as P.q and the same thing id as P.id; none: return false. lead = P.time·(max(g.rate, SLOW) if P.heavy and P.held, else 1); from = g.posOf(i, g.t + lead). Unless P.behind: s = refine(from, P.dir, g.rules.bend, u -> T.at(u + lead), 5, .2); if s.dist < 1.5, P.dir = s.dir. point(g, P, g.t + lead); return true.
+
+# The second version
+
+Five things are new in the solo game: the seat rises and sinks between the acts; a bell; a rosary; the boss has a second form; and after its death the game waits for a long picture. "Solo" always means `mode !== 'duel'`.
+
+## 12. New numbers (one block of private constants near the others)
+
+| name | value | meaning |
+|---|---|---|
+| SEATS | [.17, .52, .10] | height of the solo seat in acts 0, 1, 2 (radians) |
+| BOSS_RAD | [1.9, 1.7] | hit radius of the boss in form 0 and form 1 |
+| FORM_HP | 6 | hit points of the second form |
+| FORM_SAFE | 2.1 | seconds in which the new form cannot be hurt |
+| FORM_REEL | .5 | seconds it cannot be hurt after a normal hit (so short that it always stays a target); twice that after a heavy one |
+| FORM_LEFT | 16 | the act clock is raised to at least this when the second form starts |
+| FEATHER | { charge: 2.4, gap: .22, life: 1.9, rad: .9, heavy: 1.4 } | feather volleys, section 16 |
+| FALL | 6.6 | seconds from the death of the boss to the end |
+| MERGE | 4.6 | where skipFall() jumps to |
+| RINGS | [3.6, 4.6, 6.4] | radius of the bell's wave at its first, second, third hit |
+| LIT | [[.4, .1], [.86, .03], [1.06, .035]] | per act: the level the light grows towards, and the share of the way each kill goes |
+
+KIND gets two more entries: `bead` { rad .62, pts 130 } and `bell` { rad 1.25, pts 900 }.
+
+New Game fields, set in the constructor before nextAct(): `rise` (section 13), `rings` = [], `shown` = 0, `lit` = 0, `fall` = null.
+
+## 13. The seat
+
+- `rise` = { from, to, t0, dur }. In the constructor: { from: .17, to: .17, t0: 0, dur: 1 }. In nextAct(), solo only, after act has been raised and before clear() and any spawning: rise = { from: liftAt(0, this.t), to: SEATS[act limited to 0..2], t0: this.t, dur: CARD }.
+- `liftAt(i, t = this.t)`: in a duel players[i].lift. Solo: from + (to - from)·smooth((t - t0) / dur).
+- Everywhere sections 3 to 11 use a player's `lift` to find a place or a camera (cam, posOf, seat with its time t, orbit, Bot.point with its time t), use liftAt(i, t) for the time in question instead. cam(i, t) and posOf(i, t) and seat(t) use their own t.
+- tick(dt), solo, straight after `this.t += dt` and before the `over` test: players[0].lift = liftAt(0). In a duel lift is never written.
+
+## 14. Finding a clear orbit
+
+`orbit(near, far, room = 1.9)` changes: it looks along the path, not only at the start. It is only ever called in solo.
+- t1 = this.t + this.card (the fight begins when the card is over). hard as before. others = the places at time t1 of all live() things: this.at(o, t1).
+- Five moments: ages 0, 1.2, 2.4, 3.6, 4.8, each at time t1 + age. For each, once, before the tries: camera(angAt(0, time), liftAt(0, time)) with the other arguments default, and, only if there is a boss with form 1, project(that camera, bossAt(time)) as `eye`, else null.
+- Up to 24 tries with the same six draws as before. bad = 3 if any of the others is within room of orbPos(o, this.card), else 0. For each of the five moments: p = orbPos(o, this.card + age); if this.fault(cam, p, eye) add 3 for the first moment and 1 for each other. If bad is 0 return o at once. Remember the o with the lowest bad (the first one of equals); after 24 tries return that one.
+- `fault(cam, p, eye = null)`: true if a target there would be hard to find or shoot: q = project(cam, p) is null; |q[0]| > 1.4; q[1] > .8 or q[1] < -.78; q[1] > .56 and |q[0]| < .42 (the score stands there); dot(p, cam.E) < -.95·len(p)·cam.R (right behind the hole); len(sub(p, cam.E)) < 5; eye is not null and Math.hypot(q[0] - eye[0], q[1] - eye[1]) < .46.
+
+## 15. How many targets, and when the set pieces come
+
+- `small()`: the live() things that are neither bead nor bell.
+- The picture can show 12 figures. MOST = 12 (private constant). `free()` = MOST - things.length - (1 if there is a boss with hp > 0, else 0); things that are dying count too.
+- comet(): its first draw gives up = .7 if rand() < .7 else -.8 (it was .95 and -.95: it flew behind the score).
+- comet(), diver() and warden() put nothing, and draw nothing, if free() < 1. cluster() also puts nothing, and draws nothing, if free() < 1; its second heart is put only if free() > 0.
+- `room()`: true while free() > 0 and small().length < FULL - Math.ceil(live beads / 2) - (1 if a bell is live). drifters() and cluster() test room() where they tested live().length < FULL (the hearts of a cluster still ignore it).
+- spawnTick(dt): n = small().length instead of live().length. After its last line it calls `this.pieces()`.
+- `pieces()`: at most one thing happens in a call. `shown` counts the set pieces of this act; nextAct() sets it to 0.
+  - act 0: if shown is 0, left <= 9 and free() >= 4: shown = 1, bell().
+  - act 1: if shown is 0, left <= 23 and free() >= 6: shown = 1, rosary(). Otherwise if shown is 1, left <= 12, left > 5, free() >= 4 and no bead is live: shown = 2, bell().
+- `bell()`: side = -1 if rand() < .5 else 1. o = put(`bell`, { hits: 3, rung: 9, side }). Then three drifters that circle it: for k 0..2 put(`drifter`, { bell: o, a: k·2π/3, w: .8·side }).
+- `rosary()`: orbit = { r: 5.6, a: rand()·6.283, w: .13·(-1 if rand() < .5 else 1), inc: (rand() - .5)·.3, node: rand()·6.283 }. ring = { id: ++this.ids, left: 6, born: this.t, gone: null, orbit, pts } where pts(t) gives the six places at time t, broken beads included: for k 0..5 orbPos of a copy of orbit with a: orbit.a + k·π/3, at time t - born. Push it on this.rings. Then for k 0..5 put(`bead`, { ...orbit, a: orbit.a + k·π/3, ring: ring.id, k }).
+- `at(o, t)` gets two more cases, before the general one:
+  - bell: { n, s, u } = seat(t), age = t - o.born. Place = s·(o.side·4.7 + .35·sin(age·.9)), plus u·(1.9 + 4·(1 - smooth(age / .8))), plus n·(-.5). It comes down from above.
+  - a drifter with a `bell` field: { s, u } = seat(t), q = this.at(o.bell, t), f = o.a + o.w·(t - o.born). Place = q + s·(cos(f)·2.1) + u·(sin(f)·1.9).
+- tick(dt), solo, before the flash loop: every bell's rung += dt; and rings = the rings with gone null or t - gone < 1.2. clear() also sets gone = this.t on every ring whose gone is null. finish() sets rings = [].
+
+**Hitting them** (in collide, in the loop over things, after the perk case and before the shield case):
+- A bell: if b.bell === o.id go on to the next thing (this heavy shot already rang it). If o.rung < .2: b.vol.saved = true, end(b), return (a second shot of the same volley dies in the ringing). Otherwise set b.hit = true, b.bell = o.id and call ring(b, o); if not b.heavy: end(b), return; else go on to the next thing.
+- `ring(b, o)`: q = this.at(o); hits = max(0, o.hits - (2 if b.heavy else 1)); o.hits = hits; o.rung = 0; r = RINGS[2 - hits] (hits is 0, 1 or 2 now). If hits is 0: this.kill(b, o, false). Otherwise award(b, `bell`, 150, '', q), hitStop(.05) and glow(1). Then emit bell {at: q, left: hits, r} and this.shatter(b, q, r, false).
+- `shatter(b, at, r, big)`: the part of explode() that looks for neighbours: every thing with flash 0, not lit, not a perk, not a bell, and (big or not a warden), nearer than r to `at`, becomes lit and gets a fuse exactly as explode() does. explode(b, at, r) = emit blast {at, r}, then shatter(b, at, r, true).
+- kill() of a bead, after its award: its ring (found by id) left - 1. When left becomes 0: gone = this.t; pts = Math.round(1500 · p.mult · (2 if quasar > 0 else 1)); p.score += pts; p.focus = 1; emit rosary {at, pts, i: b.owner}.
+- **The cathedral lights up.** `glow(k = 1)`: solo only; [top, share] = LIT[act limited to 0..2]; repeat k times: lit = max(lit, min(1, lit + (top - lit)·share)). Every kill() calls glow() once; the last hit on a bell (hits 0, in ring(), after kill) and a full rosary call glow(4) more; every hitBoss() that takes hit points calls glow(). It never falls.
+
+## 16. The boss, second version
+
+- boss gets one more field: `form` 0, placed after `phase`. `bossRad()` = BOSS_RAD[boss.form], or 0 without a boss. It replaces 1.45 in targets() and collide(). KIND.boss.rad = BOSS_RAD[0].
+- `bossOpen()`: true if there is a boss with hp > 0, card is 0 or less, and fall is null. targets() lists the boss only if bossOpen() (as well as safe <= .5); collide() tests the boss only if bossOpen(). So while the act's card shows, shots pass it.
+- In phases 0 and 1 everything is as before.
+- **The change.** In hitBoss, when the phase becomes 2: do the usual steps for a new phase with these differences: B.form = 1; B.hp = B.max = FORM_HP; B.safe = FORM_SAFE (set, not added); B.guard = 0; B.thrown = 0; left = max(left, FORM_LEFT); bossMove(2, 1.9). Call clear(). gap = 0 (not 99): the sky stays empty for a breath while the wheel breaks. Emit bossphase {phase: 2} and then bossform {at}. The phase can never go back: once form is 1 the phase stays 2 whatever hp says.
+- **Hits on form 1.** hitBoss then: safe = FORM_REEL, twice that for a heavy shot; guard stays 0; charge and volley are NOT set to 0: it cannot be interrupted, its feathers must be shot down. hp - 1, or - 2 for a heavy shot, as before.
+- bossTick in form 1: shield goes to 0 (guard is 0). The charge takes FEATHER.charge seconds. When it is full: charge 0, volley = 3 + min(1, B.thrown), B.count = that number, thrown + 1, next = 0. While volley > 0, each time next runs out: volley - 1, next = FEATHER.gap, this.feather() instead of bossFire(). flash: in form 1 clamp(safe / FORM_REEL, 0, 1).
+- **Its way** (bossParams, move kind 2): it swings round the side it is on until it stands between the hole and the player. k = t - m.t0: q = [m.c + .36·sin(k·.9), 5 + .4·sin(k·.6), 1.1 + .75·sin(k·1.3 + 1)]. In bossMove for kind 2, c = π if s[0] > 0 else -π (same draws as before for kind 2).
+- **A feather.** `feather()`: a bolt of the boss that flies its own curve and can be shot down. j = B.count - B.volley (1, 2, 3 ... as volley was already lowered). { n, s, u } = seat(this.t); from the boss's place q; f = B.spin + j·2.4 (B.spin is not changed until the volley is over, then B.spin += 1.7); d = add(mul(s, cos(f)), u, sin(f)·.62).
+  start = q + d·1.5; end = posOf(0, this.t + FEATHER.life); bend point = add(add(start, d, 2.7), sub(end, start), .3).
+  Bolt: made like shoot() makes one (id, owner `boss`, heavy false, vol null, up [0, 1, 0], t 0, rem 0, n 0, bent 0, kills 0, p, v, path, sim), with p = start and two more fields: feather: true, fly: { a: start, c: bend point, e: end, t0: this.t, life: FEATHER.life }. v and sim.v = its speed at the start. Emit fire {owner: `boss`, heavy: false, at: start, feather: true}.
+- `featherAt(b, t = this.t)`: f = b.fly, k = max(0, (t - f.t0) / f.life). For k <= 1 the quadratic curve a·(1-k)² + c·2k(1-k) + e·k². For k > 1: e + (e - c)·2·(k - 1).
+- boltTick for a feather, instead of everything else there: b.t += dt; b.n++; old = b.p; b.p = featherAt(b); b.v = (b.p - old) / dt if dt > 0; b.sim.p = a copy of b.p; b.sim.v = b.v; every 4th n push a copy of b.p on path; if b.t > f.life + .6 end(b), else collide(b, b.sim, this.t). collide()'s boss branch then hurts the player as with any boss bolt.
+- targets(), solo, after the boss: for every live bolt with `feather` and more than .1 s of its life left: { kind: `feather`, type: `bolt`, thing: b, rad: FEATHER.rad, at: featherAt(b, t0 + u) }.
+- collide(): a player's shot strikes a boss bolt within 1.3 (heavy) or .7 as before, but a feather within FEATHER.heavy or FEATHER.rad.
+- spawnWave in act 2 with form 1: n mod 3 = 1: comet; else drifters(1). spawnTick's wait with form 1: 1.6 for n < 1, else 5 for n < 2, else 99.
+
+## 17. The fall
+
+- When the boss's hp reaches 0 (in hitBoss, where nova was set to 1.5): fall = 0; nova = FALL; boss.fell = a copy of `at`; unfocus every player and set their `down` to false; if quasar > 0: quasar 0, heat .35, emit heat {quasar: false}, before bossdown. The rest as before. glow(3).
+- Once boss.fell exists, bossAt(t) always returns a copy of it.
+- tick(dt), instead of the nova branch: if fall is not null: fall += dt; nova = max(0, FALL - fall); boss.flash = max(0, 1 - fall / 1.5); if fall >= FALL: nova = 0, finish(), return.
+- `skipFall()`: if fall is not null, over is false and 1 <= fall < MERGE: fall = MERGE and return true. Otherwise return false.
+- fire() and press() do nothing while fall is not null (return false). pace(): `playing` is also false then.
+- Without a kill nothing of this happens and fall stays null.
+
+## 18. The bot, second version
+
+- step(): it also rests (as with a card) while g.fall is not null.
+- point() uses g.liftAt(this.i, t) instead of p.lift.
+- choose(), new weights before the random factor: feather 2.6; bell 1.7; bead 1.1 + .3·(6 - left of its ring). The boss in form 1: 4. heavy is never wanted for a feather.
+- near(q) also ignores beads, bells and feathers (as it ignores the boss).
+- Everything else, all its draws and their order, stays; in a duel it must do exactly what it did.
