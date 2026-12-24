@@ -813,8 +813,8 @@ function fight(dt) {
     }
   }
   world.bars = S.box * .11;
-  const ride = c || S.back;
-  world.detail = filmShows ? .9 : g.boss?.form === 1 && !ride ? feathers >= 2 ? .8 : .85 : S.intro || B && !ride ? .9 : c ? S.cineOf.kind === 'boss' ? .6 : .8 : g.boss && S.back ? .85 : S.jet > 0 || g.things.filter(q => q.flash > 0).length > 2 ? .9 : 1;
+  const riding = c || S.back;
+  world.detail = filmShows ? .9 : g.boss?.form === 1 && !riding ? feathers >= 2 ? .8 : .85 : S.intro || B && !riding ? .9 : c ? S.cineOf.kind === 'boss' ? .6 : .8 : g.boss && S.back ? .85 : S.jet > 0 || g.things.filter(q => q.flash > 0).length > 2 ? .9 : 1;
   lines.end();
   G.end();
   cams = V.map(v => v.cam);
