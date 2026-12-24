@@ -313,7 +313,7 @@ export function playWords(hud, S, v, i = 0) {
       if (g.boss.dive) {
         if (g.bossHides()) {
           const { n, s, u: up } = g.seat(g.t), way = add(mul(s, .88 * g.boss.dive.dir), up, .47);
-          const direction = add(mul(n, Math.cos(.3)), way, Math.sin(.3));
+          const direction = add(mul(n, Math.cos(.27)), way, Math.sin(.27));
           c.save();
           c.globalAlpha *= s01(.77, 1.3, g.boss.dive.t);
           mark(hud.dir(direction), 30, INK.gold, 'Here', '', { room });
