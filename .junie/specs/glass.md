@@ -65,7 +65,7 @@ Output rgb = s·c.a·in0, alpha = in0·clamp(c.a·3, 0, 1). Finished.
 3. A = mix(A, A·[1.15, .55, .5] + [.02, 0, .03], (hs - .5)·.7·step(.5, hs) + .6·cs). The mix amount is not limited. From here on A is this new colour.
 4. deep = A·A·1.1. g = mix(deep, A, clamp(1.5·fl, 0, 1)) · (.5 + .9hs) · (.72 + .45·S(0, .22, gi)) · streak · (.55 + 1.1fl).
 5. g += mix(A, [1, .8, .5], .35)·k.w·(1 - fy)^1.5·(.35 + .8fl).
-6. g = g·mix(.045, 1, lit)·c.a·dk.
+6. One factor first, then g once: k6 = (mix(.045, 1, lit)·c.a)·dk is a single float, multiplied together from left to right before g is touched; then g = g·k6. In GLSL this is the compound assignment `*=` with the whole product on its right side. Multiplying g by the three factors one after another rounds differently and moves a few pixels by one level.
 7. The bright line at the height it is lit to: g += A·S(.06, 0, |e.w - fy|)·step(fy, e.w + .001)·c.a·.8·step(.002, e.w)·step(e.w, .995).
 8. Only when k.y > 4.5: f = .65·n2(3x + k.z, 1.1y - 2.6T) + .35·n2(9x, 3y - 5T); fire = mix([1, .36, .06], [1, .8, .42], S(.25, .75, f + .25(1 - |x|)))·(.55 + 1.1f); g = mix(g·.55, fire·c.a·mix(.07, 1, lit), open).
 

@@ -202,7 +202,7 @@ void main() {
   vec3 g = mix(deep, A, clamp(1.5 * fl, 0.0, 1.0)) * (0.5 + 0.9 * hs) *
     (0.72 + 0.45 * S(0.0, 0.22, gi)) * streak * (0.55 + 1.1 * fl);
   g += mix(A, vec3(1.0, 0.8, 0.5), 0.35) * k.w * pow(1.0 - fy, 1.5) * (0.35 + 0.8 * fl);
-  g = g * mix(0.045, 1.0, lit) * c.a * dk;
+  g *= (mix(0.045, 1.0, lit) * c.a) * dk;
   g += A * S(0.06, 0.0, abs(e.w - fy)) * step(fy, e.w + 0.001) * c.a * 0.8 *
     step(0.002, e.w) * step(e.w, 0.995);
 
