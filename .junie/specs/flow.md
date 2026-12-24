@@ -96,3 +96,8 @@ The world object: nova 0, vault S.vault, choir, spark, blaze from S, waves = S.w
 **NAMES()**: 'It is falling' and 'Destroyed' go; 'It burns', 'You brought down the sky', 'The sky fell', 'A rosary', 'A bell', 'Full rosary', 'The bell breaks' come. In ready() the last of the six pictures is show({ twin: { p: [5, 0, 0], m: .6, a: 1 }, detail: .9 }) in place of the one with nova.
 
 **snapshot()**: boss also carries form. New fields: lit (undefined in a duel, else g.lit), fall (g.fall), rings = g.rings as { id, left, pts: pts(g.t), on: for k 0..5 whether bead k of that ring is still whole }, bell = null or { p, left: hits } of the live bell.
+
+## 9. Speed and the crowd, after measuring
+
+- The share of the full picture (world.detail): outside a ride the living boss's first form and its entrance .85 (was .9); the quasar .85 (was .9); three or more dying targets stay .9. The title and the end screen .95. In ready() the picture with the quasar is prepared at .85.
+- The snapshot for the crowd screen sends no bolts once g.fall is not null: the seraph is gone and an old shot must not hang over the two holes.
