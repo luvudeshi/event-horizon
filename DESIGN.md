@@ -12,13 +12,16 @@ Coordinates: hole at the origin, horizon radius 1, disc in the plane y = 0 from 
 breaks shields and does 2 damage to the boss. Focus is a meter (about 1.8 s when full), refilled by kills and slowly by itself.
 
 **Acts.** 1 *Shoot what you see* (15 s, bend 1). Pick a power-up by shooting it. 2 *Now the light lies* (28 s, bend 1.7). Pick again.
-3 *You are not alone* (boss, up to 45 s, bend 1.7). Then a supernova if the boss dies, then the end.
+3 *You are not alone* (boss, up to 45 s, bend 1.7). If the boss dies, two black holes meet (6.6 s, below), then the end.
+The seat stands at height .17 rad in act 1, rises to .52 in act 2 and sinks to .10 in act 3, during the act's card. `g.liftAt(i, t)` gives it at any time; shots, traces and targets all use it.
+**The cathedral.** `g.lit` 0..1 is how much of it burns. Every hit raises it; it never falls in a run.
 
 **Targets.** `drifter` mint, plain. `volatile` orange, explodes and kills neighbours within a blast radius, chains. `warden` steel blue, has a shield on the side
 facing the player: normal shots from the front are blocked, shots arriving from behind or the side (they curved round the hole) kill it as a BACKSTAB, heavy shots break the shield.
 `comet` white gold, fast, worth a lot, refills focus. `diver` violet, spirals into the hole over about 7 s; losing it costs the combo.
+**Set pieces.** `bell`: three hits; each sends out a ring (3.6, 4.6, 6.4 wide) that shatters small targets; the third breaks it. One near the end of act 1, perhaps one late in act 2. `bead`: six on one orbit, a rosary, early in act 2; all six give 1500 times the multiplier. At their first meeting one line on screen says what to do.
 **Boss** `boss` crimson eye, 8 hp. Phase 0: charges and fires curved shots at the player, hitting it interrupts. Phase 1 (hp <= 5): shielded like a warden and summons adds.
-Phase 2 (hp <= 2): dives to a low fast orbit and fires volleys of 3.
+Phase 2 (hp <= 2) is a **second form** (`form` 1) with a fresh row of 6 eyes: it swings to the near side of the hole and throws volleys of 3, then 4 burning feathers, slow enough to shoot down. Hits do not stop it charging. It cannot be hurt while the act's card stands, nor for the first 2.1 s of the second form.
 
 **Power-ups** (`perk` targets left and right of the hole during a pick, up to 6 s, then a random one is taken): `split` three-way shot, `blast` every kill explodes, `echo` each shot repeats
 0.18 s later, `lens` longer trace and stronger aim assist.
@@ -43,12 +46,13 @@ g.rules { name, sub, len, bend, trace, assist }   g.over  g.winner
 g.players[i] { mx,my,aspect,ang,lift,score,combo,mult,best,hp,shots,hits,bent,hurt(0..1),focus(0..1),charge(0..1),focusing(bool),perks:[..],kills }
 g.heat 0..1   g.quasar seconds left (0 = off)
 g.things: [{ id, type, rad, flash(0..1, dying), born, shield(0..1), label?, perk? }]   g.at(thing, t = g.t) -> [x,y,z]
-g.boss: null | { hp, max, phase, charge(0..1), flash, shield }                          g.bossAt(t)
+g.liftAt(i, t)  g.lit 0..1  g.rings: [{ id, left 0..6, born, gone, pts(t) }]  g.fall: null | seconds since the boss died   g.skipFall()  // to 4.6, the merge; only from 1 s on
+g.boss: null | { hp, max, phase, form 0|1, charge(0..1), flash, shield }   g.bossRad()                          g.bossAt(t)
 g.bolts: [{ id, owner (0|1|'boss'), p, v, t, heavy, path }]     g.paths: [{ pts, hit, owner, heavy }]  (max 160, finished shots, for the end sculpture)
 ```
 Events (`type` plus fields): `act {act,name,sub}` `go` `pick {options}` `perk {i,perk}` `fire {owner,heavy,at}` `focus {on}` `hit {i,pts,bend,label,at,combo,mult,kind,heavy,chain,quasar}`
 `block {at}` `shield {at}` (broken) `blast {at,r}` `lost {at}` (diver fell in) `swallow {owner,at}` `heat {quasar:true|false}` `hurt {i}` `bosscharge` `bossphase {phase}` `bosshit {hp,at}`
-`bossdown {at,bonus}` `cine {pts,at,bend,label,kind}` `timeup` `over {winner}`. `label` is one of '', 'CURVED', 'SLINGSHOT', 'BACKSTAB', 'CHAIN', 'FULL CIRCLE', 'COMET'.
+`bossform {at}` (straight after bossphase 2) `bell {at,left,r}` `rosary {at,pts,i}` `bossdown {at,bonus}` `cine {pts,at,bend,label,kind}` `timeup` `over {winner}`. `label` is one of '', 'CURVED', 'SLINGSHOT', 'BACKSTAB', 'CHAIN', 'FULL CIRCLE', 'COMET'.
 `export class Bot { constructor(i, seed, skill 0..1); step(g, dt) }` plays every part well enough for attract mode and tests.
 
 ### src/shaders.js + src/render.js
@@ -58,8 +62,12 @@ r.pace(rawMs)                       // adaptive resolution
 r.draw(views, T, fx, world)
 views: [{ cam, x, y, w, h, objs, lines?, glass?, fx? }]   // fractions of the window, y from the top; cam from physics.camera or cine; fx here overrides the shared one for this view
 objs: from scene.objects(g, viewer, skip): { type, p, r, c, f 0..1 dying, a, open, pp, dir? }, up to 12; meaning per kind in CHOIR.md
-types: 'drifter','volatile','warden','comet','diver','boss','perk','player','bolt'
-world: { heat 0..1, jet 0..1, wave (seconds since last kill), palette 0..2 (per act, any fraction), nova 1 down to 0, eyes 0..1, lit = 1, quiet 0..1 (1 in every fight), vault = 1, hush 0..1 (thins the jets behind words), bars 0..1 (share of the picture under each black bar of a ride: nothing is traced there), detail .5..1 (share of the internal resolution; .6 on the last ride, .8 on the others, .9 in a quasar or a long chain; five sizes are kept, and ready() in main.js draws each once during the title) }
+types: 'drifter','volatile','warden','comet','diver','boss','perk','player','bolt','bell','bead','feather'
+world: { heat 0..1, jet 0..1, wave (seconds since last kill), palette 0..2 (per act, any fraction), nova 1 down to 0, eyes 0..1, lit = 1, quiet 0..1 (1 in every fight), vault = 1, hush 0..1 (thins the jets behind words), bars 0..1 (share of the picture under each black bar of a ride: nothing is traced there),
+  choir 0..1 (windows that burn; missing = almost none), spark null | { d: unit direction as seen from the seat, k 1 -> 0 } (the newest windows light up there), blaze 0..1 (all of them flare, with coloured beams),
+  big = 1 (mass of the hole), waves [{ r, k }] (up to 2 rings running out; they bend and light the windows; from k .3 on with a white front),
+  twin null | { p, m, a 0..1 } (a second hole; drawn by its own program, without figures),
+  detail .5..1 (share of the internal resolution; .6 on the last ride, .8 on the others and with feathers in the air, .85 in the second form, .9 with the boss, in a quasar, a long chain and the collision; five sizes are kept, and ready() in main.js draws each once during the title) }
 fx: { hurt, shock 0..1, at:[x,y] (centre of the ripple, whole picture 0..1, y up), from?:[x,y] (where rays start; the hole if absent), rays, dim, rush 0..1, focus 0..1, flash 0..1, cut 0..1 }
 ```
 The camera can be anywhere outside r = 1.15 (bullet cam), and `cam.focal` changes.
@@ -73,24 +81,30 @@ L.path(pts, [r,g,b], { width (px at 1080p), alpha, fade (1 fades towards the end
 L.dot(p, [r,g,b], size, alpha)      L.streak(p, q, [r,g,b], width, alpha)
 L.end()                             // upload
 L.draw(handle)                      // called by Renderer with the HDR target and viewport bound, additive blend
-projectFast(cam, x, y, z, out) -> bool   // allocation-free inverse-lens projection, same result as physics.project
+projectFast(cam, x, y, z, out) -> bool   // allocation-free inverse-lens projection, same result as physics.projec
 ```
 All points go through the inverse lens; polylines break where the image jumps sides.
 ### src/particles.js
-`new Sparks(max = 1600)`; `.burst(at, color, n, speed, {swirl})` `.shell(at, color, n)` `.feathers(at, color, n)` `.step(dt)` `.draw(L, near)` (near 1: from a seat, splinters fade before they pass the eye) `.clear()`. Sparks feel gravity, swirl round the hole, redden and die when swallowed.
+`new Sparks(max = 1600)`; `.burst(at, color, n, speed, {swirl})` `.shell(at, color, n)` `.feathers(at, color, n)` `.stream(p, m, v)` (a splinter torn towards the second hole) `.step(dt, well)` (well: null or { p, v, m }, a second hole that pulls and swallows) `.draw(L, near)` (near 1: from a seat, splinters fade before they pass the eye) `.clear()`. Sparks feel gravity, swirl round the hole, redden and die when swallowed.
+### src/fall.js
+`new Fall(at, cam, still)`: the film after the boss's death. `OPEN` .85 and `MERGE` 4.6 seconds. `.twin(f)` the second hole, `.big(t)` mass after the merge, `.well(f)` what pulls the splinters, `.cam(f, seat)`, `.world(f, world)`, `.dim(f)`. Everything follows from f = g.fall.
 ### src/cine.js
 `new Cine({pts,at,bend,label,kind}, up)`; `.step(dt)` `.done` `.skip()` `.k` (0..1) `.impact` (true once, on the frame it lands) `.cam(aspect) -> camera object like physics.camera (E,F,S,U,R,aspect,focal)` `.bolt() -> {p, trail:[..]}` `.rush` `.degrees` (counts up).
 
 ### src/audio.js
 ```js
 const s = new Sound(); s.start() (from a click) s.mute() s.play(event)  s.bolts(g.bolts)
-s.mood({ scene:'title'|'play'|'boss'|'cine'|'end', heat, quasar, focus (0..1), act })   // call every frame
+s.mood({ scene:'title'|'play'|'boss'|'cine'|'end', heat, quasar, focus (0..1), act, choir 0..1, fall })   // every frame; the last two only in a solo run. play({ type: 'collide', k: 'start' | 'merge' })
 Sound.render(seconds, script) -> Promise<AudioBuffer>   // offline render for tests; script: [[time, event | {mood}]]
 ```
 
 ## The flow (src/main.js)
 One visitor is one object `S`, replaced whole on every reset. `S.phase`: `title` (`S.scr` a `Title`; after 20 s alone `S.demo` = 25 s of bots, then the title again without its entry), `play`, `end` (`S.scr` an `End`).
 Nothing cuts. Door light turns into play (`S.dawn`); a ride flies back to the seat (`S.back`); the last act opens with the view flying to the seraph and back while its card stands (`S.intro`, any press skips it); `S.home` 0..1 fades the fight's display out and in round both; when the rules are over the view falls into the hole (`S.close`), which is where the end begins; the end breaks to black, where the title
-begins. `pass(then)` is every other way out, by dark or by light. No way out takes longer than .9 s from the press (the fall after a duel's last ride, which nobody pressed for, takes 1.15 s while whoever was struck flies apart). A ride begins from the live view (`S.cine.from`), not from where the shot was fired. Events that arrive with a `cine` are held until its impact. A call never wipes an act's name: `say(..., { keep: true })` waits for the card, any other is dropped. The supernova's shell starts when the view is back in the seat. With reduced motion there is no ride, shake, flash, ripple or supernova.
+begins. `pass(then)` is every other way out, by dark or by light. No way out takes longer than .9 s from the press (the fall after a duel's last ride, which nobody pressed for, takes 1.15 s while whoever was struck flies apart). A ride begins from the live view (`S.cine.from`), not from where the shot was fired. Events that arrive with a `cine` are held until its impact. A call never wipes an act's name: `say(..., { keep: true })` waits for the card, any other is dropped.
+**The collision** (`film()` and `src/fall.js`). The last ride lands, the burst is sucked back into the eye, at .85 s a second hole opens there, swings wide while the view draws back and rises, and falls in along the curve of a real merger. At 4.6 s they are one: a white ring, two waves through the windows, the hole rings and settles, one line of words, the score counts up. At 6.6 s the view falls in as after every run. A press after 1 s goes to the merge. The windows are half dark during the dance and burst into light at the merge.
+With reduced motion there is no ride, shake, flash, ripple or wave; the collision is three quiet pictures joined by dark: the eye, two holes at rest, one hole.
+The title's cathedral is a third lit, half once there is a score today, and almost full once somebody has brought the seraph down (`board.win()`, `board.won()`). The end screen's is as lit as the run made it.
+
 While the title stands, `ready()` does one slow first-time job a frame. `globalThis.EH` is for checks.
-Crowd screen (src/crowd.js): main posts `{ k: 'state', ... }` every second frame and `{ k: 'paths' }` at the end; the crowd sends `{ k: 'hello' }` when it opens late.
+Crowd screen (src/crowd.js): main posts `{ k: 'state', ... }` (with lit, fall, rings, bell and the boss's form) every second frame and `{ k: 'paths' }` at the end; the crowd sends `{ k: 'hello' }` when it opens late.

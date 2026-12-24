@@ -219,9 +219,9 @@ export class Cards {
     this.put({ name, sub, tint: 3, small: 1 });
   }
 
-  call(text, { sub = '', tone = 'gold', life = 1.25, low } = {}) {
+  call(text, { sub = '', tone = 'gold', life = 1.25, low, bold = false } = {}) {
     if (this.leaf && this.leaf.out < 0) this.clear();
-    this.word = { text, sub, tone, life, low, t: this.leaf ? -.12 : 0 };
+    this.word = { text, sub, tone, life, low, bold, t: this.leaf ? -.12 : 0 };
     tell(text, sub);
   }
 
@@ -284,7 +284,7 @@ export class Cards {
       if (o.f > 0 || projectFast(cam, o.p[0], o.p[1], o.p[2], at) === false) continue;
       const r = .8 * o.r / Math.max(2, len(sub(o.p, cam.E))) * cam.focal;
       if (Math.abs(at[0]) < W + r && at[1] > y - .16 - r && at[1] < y + .13 + r) {
-        this.want = b.tone === 'ruby' ? .75 : .4;
+        this.want = b.bold ? .92 : b.tone === 'ruby' ? .75 : .4;
       }
     }
   }

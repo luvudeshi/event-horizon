@@ -292,6 +292,58 @@ function spot(L, x, y, size, c, a) {
   L.push(x, y, x, y, size * PX, size * PX, 0, 0, c, 1, a, a, 0, 1);
 }
 
+// Draw the gilt links between the six beads of a rosary, bent by the hole.
+export function drawChain(L, ring, g, alpha = 1) {
+  const gone = ring.gone == null ? 0 : clamp((g.t - ring.gone) / 1.2, 0, 1);
+  const al = alpha * s01(0, .7, g.t - ring.born) * (1 - gone) ** 2;
+  if (al < .01) return;
+  const P = ring.pts(g.t), full = ring.left < 1, hot = full ? 1 + 2.5 * (1 - gone) : 1;
+  const alive = [false, false, false, false, false, false];
+  for (const q of g.things) if (q.type === 'bead' && q.ring === ring.id && q.flash === 0) alive[q.k] = true;
+  const GILT = [1.15 * hot, .66 * hot, .2 * hot], SHINE = [2.2 * hot, 1.55 * hot, .75 * hot];
+  const a0 = [0, 0], b0 = [0, 0], first = [0, 0, 0], last = [0, 0, 0];
+  // Scale a chord point to the bowed length of its link.
+  const place = (a, b, ra, rb, t, offset, out) => {
+    const x = a[0] + (b[0] - a[0]) * t, y = a[1] + (b[1] - a[1]) * t, z = a[2] + (b[2] - a[2]) * t;
+    const r = Math.hypot(x, y, z), target = ra + (rb - ra) * t + .22 * Math.sin(Math.PI * t) + gone * (.6 + .5 * Math.sin(offset));
+    const k = target / r;
+    out[0] = x * k; out[1] = y * k; out[2] = z * k;
+  };
+  for (let k = 0; k < 6; k++) {
+    const a = P[k], b = P[(k + 1) % 6], ra = Math.hypot(a[0], a[1], a[2]), rb = Math.hypot(b[0], b[1], b[2]);
+    for (let n = 0; n < 9; n++) {
+      const strength = full || alive[k] && alive[(k + 1) % 6] ? 1 : alive[k] || alive[(k + 1) % 6] ? .55 : .3;
+      const A = al * strength, mid = .13 + .74 * (n + .5) / 9, half = .74 / 9 * .62;
+      place(a, b, ra, rb, mid - half, 3 * n + k, first);
+      place(a, b, ra, rb, mid + half, 3 * n + k, last);
+      if (!projectFast(L.cam, first[0], first[1], first[2], a0) || !projectFast(L.cam, last[0], last[1], last[2], b0)) continue;
+      const dx = b0[0] - a0[0], dy = b0[1] - a0[1], d = Math.hypot(dx, dy);
+      if (d > .35 || d < 1e-4) continue;
+      const size = L.cam.focal / Math.max(3, Math.hypot(first[0] - L.cam.E[0], first[1] - L.cam.E[1], first[2] - L.cam.E[2]));
+      const wide = .095 * size, w = Math.max(.7 * PX, .021 * size), ux = dx / d, uy = dy / d;
+      if (n % 2) {
+        L.push(a0[0], a0[1], b0[0], b0[1], 2.6 * w, 2.6 * w, 0, 0, DARK, 0, .75 * A, .75 * A, 0, 0);
+        L.push(a0[0], a0[1], b0[0], b0[1], 1.35 * w, 1.35 * w, 0, 0, GILT, .15, A, A, 0, 0);
+        L.push(a0[0] + .25 * dx, a0[1] + .25 * dy, a0[0] + .6 * dx, a0[1] + .6 * dy, .55 * w, .55 * w, 0, 0, SHINE, .1, A, A, 0, 0);
+      } else {
+        const mx = (a0[0] + b0[0]) / 2, my = (a0[1] + b0[1]) / 2, R = d / 2 + w;
+        for (let i = 0; i < 10; i++) {
+          const x = i / 10 * Math.PI * 2, y = (i + 1) / 10 * Math.PI * 2;
+          const x0 = mx + ux * R * Math.cos(x) - uy * wide * Math.sin(x), y0 = my + uy * R * Math.cos(x) + ux * wide * Math.sin(x);
+          const x1 = mx + ux * R * Math.cos(y) - uy * wide * Math.sin(y), y1 = my + uy * R * Math.cos(y) + ux * wide * Math.sin(y);
+          L.push(x0, y0, x1, y1, 2.1 * w, 2.1 * w, 0, 0, DARK, 0, .7 * A, .7 * A, 0, 0);
+        }
+        for (let i = 0; i < 10; i++) {
+          const x = i / 10 * Math.PI * 2, y = (i + 1) / 10 * Math.PI * 2;
+          const x0 = mx + ux * R * Math.cos(x) - uy * wide * Math.sin(x), y0 = my + uy * R * Math.cos(x) + ux * wide * Math.sin(x);
+          const x1 = mx + ux * R * Math.cos(y) - uy * wide * Math.sin(y), y1 = my + uy * R * Math.cos(y) + ux * wide * Math.sin(y);
+          L.push(x0, y0, x1, y1, w, w, 0, 0, y0 - my > .35 * wide ? SHINE : GILT, .15, A, A, 0, 0);
+        }
+      }
+    }
+  }
+}
+
 // 3. The first stretch of your own shot
 function hole(cam) {
   const z = Math.max(.1, -dot(cam.E, cam.F));

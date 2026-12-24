@@ -87,6 +87,7 @@ export class End {
     this.done = null;
     this.hot = [0, 0];
     this.duel = S.mode === 'duel';
+    this.choir = S.choir ?? 0;
     const g = S.g, p = g.players[0];
     this.score = p.score;
     this.flare = 0;
@@ -294,7 +295,7 @@ export class End {
     this.rh = 2.72 / R0 * cam.focal;
     return {
       cam, T: 200 + this.t, objs: [],
-      world: { heat: .3, lit: s01(0, .5, this.t) * .5, vault: s01(.4, 1.6, this.t), quiet: .45 },
+      world: { heat: .3, lit: s01(0, .5, this.t) * .5, vault: s01(.4, 1.6, this.t), quiet: .45, choir: this.choir },
       fx: { dim: s01(0, calm() ? .5 : .12, this.t) * (calm() ? 1 - out : 1), cut: calm() ? 0 : out, at: hole, rays: .14 * k }
     };
   }
@@ -307,6 +308,12 @@ export class End {
   lines(L) {
     const hero = this.rk.hero, n = this.paths.length, grown = this.t > .9 + .4 + 1.6 + 1.2;
     this.turn = ((this.turn || 0) + 1) % 3;
+    const P = this.plan(this.asp);
+    const night = s01(.6, 1.8, this.t) * (1 - Math.max(0, this.out));
+    for (const [y, w, alpha] of [[-1, .5, 1], [-.74, .22, .62], ...(P.tall ? [[-.45, .24, .7]] : []), [P.scoreY, .16, .6]]) {
+      const x = y === P.scoreY ? .5 * Math.min(1, this.asp) : this.asp + 1;
+      L.push(-x, y, x, y, w, w, 0, 0, [0, 0, 0], 0, alpha * night, alpha * night, 0, 0);
+    }
     L.push = (...a) => {
       a[10] *= this.veil(a[0], a[1]);
       a[11] *= this.veil(a[2], a[3]);

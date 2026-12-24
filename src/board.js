@@ -12,6 +12,14 @@ export function named(s, mine = false) {
 export class Board {
   constructor(store = globalThis.localStorage) { this.store = store; }
   key() { return `event-horizon:${day()}`; }
+  // Record that today's run brought down the seraph.
+  win() {
+    try { this.store.setItem(this.key() + ':won', '1'); } catch {}
+  }
+  // Check whether today's seraph has already been defeated.
+  won() {
+    try { return this.store.getItem(this.key() + ':won') === '1'; } catch { return false; }
+  }
   top() {
     try {
       const list = JSON.parse(this.store.getItem(this.key()) || '[]');

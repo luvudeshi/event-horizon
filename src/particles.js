@@ -31,6 +31,7 @@ export class Sparks {
     this.head = 0;
     this.count = 0;
     this.rgb = [0, 0, 0];
+    this.well = null;
   }
 
   clear() {
@@ -68,7 +69,7 @@ export class Sparks {
     this.c[c + 10] = fade;
   }
 
-  burst(at, color, n = 60, speed = 6, { swirl = 1 } = {}) {
+  burst(at, color, n = 60, speed = 6, { swirl = 1, from = .3 } = {}) {
     const great = n > 300;
     for (let k = 0; k < n; k++) {
       // Keep random draws in spec order; their sequence defines the seeded look.
@@ -86,7 +87,7 @@ export class Sparks {
       const pieceSwirl = swirl * (.7 + .6 * rnd());
       const spin = (rnd() < .5 ? -1 : 1) * (3 + 9 * rnd());
       this.add(
-        at[0] + .3 * dx, at[1] + .3 * u, at[2] + .3 * dz,
+        at[0] + from * dx, at[1] + from * u, at[2] + from * dz,
         dx * v, u * v, dz * v, life,
         glass && k % 9 === 0 ? WHITE : color,
         size, pieceSwirl, glass ? SHARD : EMBER, spin, great ? 0 : .55
@@ -130,7 +131,19 @@ export class Sparks {
     }
   }
 
-  step(dt) {
+  // Add a single ember already circling a moving hole.
+  stream(p, m, w = [0, 0, 0]) {
+    const a = rnd() * TAU, r = m * (2.8 + 3 * rnd()), v = 9 * Math.sqrt(m / r), gold = rnd();
+    this.add(
+      p[0] + Math.cos(a) * r, p[1] + .25 * (rnd() - .5), p[2] + Math.sin(a) * r,
+      w[0] - Math.sin(a) * v, w[1], w[2] + Math.cos(a) * v, 1.1 + .8 * rnd(),
+      gold < .5 ? [1, .55, .16] : gold < .8 ? [1, .16, .06] : WHITE,
+      1 + 1.1 * rnd(), 1.2
+    );
+  }
+
+  step(dt, well = null) {
+    this.well = well;
     if (!(dt > 0)) return;
     dt = Math.min(dt, .1);
     while (dt > 0) {
@@ -141,6 +154,7 @@ export class Sparks {
   }
 
   tick(h) {
+    const W = this.well;
     for (let n = 0; n < this.count; n++) {
       // Simulation walks storage slots directly; head only selects add()'s write slot.
       const q = n * F;
@@ -168,12 +182,26 @@ export class Sparks {
       const v = 10.5 / Math.sqrt(r);
       const fall = -(.45 + 2.6 / r);
       const slow = Math.sqrt(1 - 1 / r);
-      const grip = Math.min(1, w * h * 5.5 * Math.min(1, 1.4 * age));
       const air = 1 - h * (this.c[c + 5] === FEATHER ? 2.6 : 1.1);
       const g = -5 * w / (r * r * r) * h;
-      const fx = -z / d * v + x / r * fall;
-      const fy = y / r * fall - .9 * y;
-      const fz = x / d * v + z / r * fall;
+      let fx = -z / d * v + x / r * fall;
+      let fy = y / r * fall - .9 * y;
+      let fz = x / d * v + z / r * fall;
+      let grip = Math.min(1, w * h * 5.5 * Math.min(1, 1.4 * age));
+      if (W) {
+        const X = x - W.p[0], Y = y - W.p[1], Z = z - W.p[2], M = W.m;
+        const n = Math.sqrt(X * X + Y * Y + Z * Z) / M;
+        if (n < 1.08) {
+          this.q[q + 7] = 0;
+          continue;
+        }
+        const e = Math.min(1, 200 / n ** 3), D = Math.sqrt(X * X + Z * Z) + .03;
+        const V = 9 / Math.sqrt(n), I = -(1.6 + 9 / n);
+        fx += (W.v[0] / slow - Z / D * V + X / (n * M) * I - fx) * e;
+        fy += (W.v[1] / slow + Y / (n * M) * I - 1.5 * Y - fy) * e;
+        fz += (W.v[2] / slow + X / D * V + Z / (n * M) * I - fz) * e;
+        grip = Math.max(grip, Math.min(1, 22 * e * h));
+      }
       let vx = this.q[q + 3] * air + x * g;
       let vy = this.q[q + 4] * air + y * g;
       let vz = this.q[q + 5] * air + z * g;
@@ -195,7 +223,15 @@ export class Sparks {
     const cam = L.cam;
     const E = cam.E;
     const foc = cam.focal;
+    const W = this.well;
     const o = this.rgb;
+    let wx = 0, wy = 0, wz = 0, w0x = 0, w0y = 0, w0z = 0;
+    if (W) {
+      const dx = W.p[0] - E[0], dy = W.p[1] - E[1], dz = W.p[2] - E[2], d = Math.hypot(dx, dy, dz);
+      const e = Math.hypot(E[0], E[1], E[2]);
+      if (d > 0) { wx = dx / d; wy = dy / d; wz = dz / d; }
+      if (e > 0) { w0x = -E[0] / e; w0y = -E[1] / e; w0z = -E[2] / e; }
+    }
     for (let n = 0; n < this.count; n++) {
       // n is both the flat storage slot and the particle's draw-formula index.
       const q = n * F;
@@ -209,6 +245,14 @@ export class Sparks {
       const t = age / life;
       const r = Math.sqrt(x * x + y * y + z * z);
       if (r < 1.03) continue;
+      if (W) {
+        const X = x - W.p[0], Y = y - W.p[1], Z = z - W.p[2];
+        const along = X * wx + Y * wy + Z * wz;
+        const side = X * X + Y * Y + Z * Z - along * along;
+        if (along > -4 * W.m && side < 6.8 * W.m * W.m) continue;
+        const out = x * w0x + y * w0y + z * w0z;
+        if (out > -4 && r * r - out * out < 6.2) continue;
+      }
       const hot = Math.max(0, 1 - 7 * age);
       const cool = t * t * t;
       const g = Math.sqrt(1 - 1 / r);
@@ -237,7 +281,12 @@ export class Sparks {
       const size = this.c[c + 3];
       if (ember) {
         const tail = .075 * g;
-        L.dash(x - this.q[q + 3] * tail, y - this.q[q + 4] * tail, z - this.q[q + 5] * tail,
+        let vx = this.q[q + 3], vy = this.q[q + 4], vz = this.q[q + 5];
+        if (W) {
+          const dx = x - W.p[0], dy = y - W.p[1], dz = z - W.p[2];
+          if (dx * dx + dy * dy + dz * dz < (7 * W.m) ** 2) { vx -= W.v[0]; vy -= W.v[1]; vz -= W.v[2]; }
+        }
+        L.dash(x - vx * tail, y - vy * tail, z - vz * tail,
           x, y, z, o, size * (1 - .4 * t), 1, .7);
         continue;
       }

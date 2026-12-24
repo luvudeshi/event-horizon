@@ -345,22 +345,20 @@ export function playWords(hud, S, v, i = 0) {
           c.restore();
         }
       };
-      if (q) {
-        hud.stamp('shade', hud.X(0), hud.Y(p.combo > 1 ? .77 : .85), .34 * z * u, [-1, -.5, 1, .5], draw);
-        function draw(ctx) {
-          ctx.scale(1, .5);
-          const gradient = ctx.createRadialGradient(0, 0, 0, 0, 0, 1);
-          for (let j = 0; j <= 8; j++) gradient.addColorStop(j / 8, `rgba(8,4,10,${.45 * (1 - s01(0, 1, j / 8))})`);
-          ctx.fillStyle = gradient;
-          ctx.fillRect(-1, -1, 2, 2);
-        }
+      hud.stamp('shade', hud.X(0), hud.Y(p.combo > 1 ? .77 : .85), .34 * z * u, [-1, -.5, 1, .5], draw);
+      function draw(ctx) {
+        ctx.scale(1, .5);
+        const gradient = ctx.createRadialGradient(0, 0, 0, 0, 0, 1);
+        for (let j = 0; j <= 8; j++) gradient.addColorStop(j / 8, `rgba(8,4,10,${.45 * (1 - s01(0, 1, j / 8))})`);
+        ctx.fillStyle = gradient;
+        ctx.fillRect(-1, -1, 2, 2);
       }
       grow(.86, 1 + pop * .12, swell => hud.say(num(S.shown), 0, .8, .084 * z, {
-        align: 'center', even: true, swell, extra: .1, color: q ? '#ffe0a0' : BONE, back: q ? .85 : .55
+        align: 'center', even: true, swell, extra: .1, color: q ? '#ffe0a0' : BONE, back: .85
       }));
       if (p.combo > 1) {
-        grow(.7, 1 + pop * .16, swell => hud.say(`Times ${+p.mult.toFixed(1)}`, 0, .67, .05 * z, { align: 'center', swell, color: GOLD }));
-        hud.say(`${p.combo} in a row`, 0, .592, .032 * z, { align: 'center' });
+        grow(.7, 1 + pop * .16, swell => hud.say(`Times ${+p.mult.toFixed(1)}`, 0, .67, .05 * z, { align: 'center', swell, color: GOLD, back: .8 }));
+        hud.say(`${p.combo} in a row`, 0, .592, .032 * z, { align: 'center', back: .8 });
       }
       for (let j = 0; j < p.perks.length; j++) {
         const k = p.perks[j];

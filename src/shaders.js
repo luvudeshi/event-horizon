@@ -1277,7 +1277,7 @@ void main() {
     float z = OP[k].w * OA[k].z;
     float off = dot(OP[k].xyz, Ln);
     vec2 c = PLANE(OP[k].xyz);
-    if (abs(off) < z && length(c) + z > rmin) {
+    if (abs(off) < z && length(c) + z > rmin && (bb < 3.1 || c.y > -z)) {
       if (na == 0) { o0 = vec4(c, z * z - off * off, OP[k].w * OP[k].w - off * off); i0 = k; ap0 = dot(p - c, v); }
       else if (na == 1) { o1 = vec4(c, z * z - off * off, OP[k].w * OP[k].w - off * off); i1 = k; ap1 = dot(p - c, v); }
       else if (na == 2) { o2 = vec4(c, z * z - off * off, OP[k].w * OP[k].w - off * off); i2 = k; ap2 = dot(p - c, v); }

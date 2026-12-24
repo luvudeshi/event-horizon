@@ -10,9 +10,10 @@ import { Hud } from './hud.js';
 import { Game, Bot, ACTS } from './game.js';
 import { Title } from './title.js';
 import { End } from './end.js';
-import { Cards, cards, calm, mix, mix3, s01, soft, tell } from './cards.js';
+import { Cards, cards, calm, mix, mix3, s01, soft, tell, wide as span } from './cards.js';
+import { Fall, OPEN, MERGE } from './fall.js';
 import { playGlass, playWords } from './play.js';
-import { drawTrace, drawBolts, drawRide, clearBolts } from './light.js';
+import { drawTrace, drawBolts, drawRide, drawChain, clearBolts } from './light.js';
 import { COL, PERKS, ENTER, objects } from './scene.js';
 import { camera, mul, add, nrm, cross, dot, clamp, len, sub } from './physics.js';
 
@@ -52,7 +53,8 @@ let S, cams = [camera(0, .17)];
 function fresh(phase, mode = 'solo') {
   return {
     phase, mode, g: new Game({ seed: (Math.random() * 2 ** 31) | 0, mode }), scr: null, demo: false, bots: [], sparks: new Sparks(1600), cine: null, held: [], later: null, back: null, close: null, gate: null, pops: [],
-    t: 0, idle: 0, shown: 0, dawn: 0, dusk: 0, shake: 0, kick: 0, punch: 0, shock: 0, seat: 0, flash: 0, heat: 0, jet: 0, nova: 0, focus: 0, palette: 0, eyes: 0, stare: 0, bump: 0, box: 0, n: 0, fell: 0, linger: 0, hush: 0,
+    t: 0, idle: 0, shown: 0, dawn: 0, dusk: 0, shake: 0, kick: 0, punch: 0, shock: 0, seat: 0, flash: 0, heat: 0, jet: 0, focus: 0, palette: 0, eyes: 0, stare: 0, bump: 0, box: 0, n: 0, fell: 0, linger: 0, hush: 0,
+    choir: 0, base: 0, blaze: 0, vault: 1, spark: null, waves: [], turn: null, fall: null, count: null, told: new Set(), feed: 0,
     at: [.5, .5], wave: 9, p2: [0, 0], keys: {}, padFire: false, home: 1, near: 1, intro: null, want: false, tapped: false
   };
 }
@@ -78,6 +80,7 @@ function attract(entry = true) {
 
 function rehearse() {
   const s = fresh('title');
+  s.base = .45;
   s.demo = true;
   s.bots = [new Bot(0, (Math.random() * 1e6) | 0, .85)];
   s.g.nextAct();
@@ -92,6 +95,7 @@ function rehearse() {
 function play(mode = 'solo') {
   if (!quiet()) snd.start();
   const s = fresh('play', mode);
+  if (mode === 'duel') s.base = .5;
   if (mode === 'duel') s.palette = 1;
   if (calm()) s.dusk = 1;
   else s.dawn = 1;
@@ -105,6 +109,7 @@ function play(mode = 'solo') {
 }
 
 function finish() {
+  if (S.mode !== 'duel' && S.g.boss?.hp <= 0) board.win();
   S.phase = 'end';
   S.t = S.idle = 0;
   S.gate = S.close = S.cine = S.back = null;
@@ -219,6 +224,24 @@ function screenOf(i, p) {
   return [(k + .5) / n, .5];
 }
 
+// Find the direction a world point occupies in the player's sky.
+function seen(p) {
+  const cam = S.g.cam(0);
+  if (!projectFast(cam, p[0], p[1], p[2], spot)) return nrm(p);
+  return nrm([
+    cam.F[0] * cam.focal + cam.S[0] * spot[0] + cam.U[0] * spot[1],
+    cam.F[1] * cam.focal + cam.S[1] * spot[0] + cam.U[1] * spot[1],
+    cam.F[2] * cam.focal + cam.S[2] * spot[0] + cam.U[2] * spot[1]
+  ]);
+}
+
+// Add a bounded transient wave unless reduced motion is enabled.
+function wave(k) {
+  if (calm()) return;
+  S.waves.push({ t: 0, k });
+  if (S.waves.length > 2) S.waves.shift();
+}
+
 // ---- part 3: words that keep clear, and what the rules say has happened
 function room(d, text, h, spots, secs = 2, i = 0, from = 0) {
   const g = S.g, asp = g.players[i].aspect, cam = g.cam(i), W = Math.min(asp * .8, 1.3, d.width(text) * h / 2);
@@ -297,6 +320,10 @@ function apply(e) {
       const big = e.heavy || e.chain > 1 || e.label === 'BACKSTAB' || e.label === 'SLINGSHOT', rival = e.kind === 'player';
       const c = rival ? COL['player' + (1 - e.i)] : e.kind === 'bolt' ? COL.bossbolt : COL[e.kind] || COL.bolt0;
       const i = duel ? e.i : 0;
+      if (!duel) {
+        S.spark = { d: seen(e.at), k: 1 };
+        if (e.chain > 2) S.blaze = Math.max(S.blaze, Math.min(1, .3 * e.chain - .3));
+      }
       S.pops.push({ ...e, t: 0 });
       S.bump = 1;
       S.wave = 0;
@@ -347,24 +374,54 @@ function apply(e) {
       if (!duel) say('You were hit', { sub: 'Minus 250. Shoot its shots down.', tone: 'ruby', life: 1.4 });
       break;
     case 'bossphase':
-      shake(1);
-      ripple(1);
-      say(e.phase === 1 ? 'It shields itself' : 'It is falling', { sub: e.phase === 1 ? 'Heavy shots break through' : 'Finish it', tone: 'ruby', life: 1.8 });
+      if (e.phase === 1) {
+        shake(1);
+        ripple(1);
+        say('It shields itself', { sub: 'Heavy shots break through', tone: 'ruby', life: 1.8 });
+      }
       break;
     case 'bosshit':
       shake(.9);
       k.shell(e.at, COL.boss, 60);
-      k.feathers(e.at, [1, .3, .08], 12);
+      k.feathers(e.at, [1, .3, .08], S.g.boss?.form === 1 ? 5 : 12);
+      break;
+    case 'bossform':
+      S.turn = { t: 0 };
+      shake(1.5);
+      ripple(1, e.at);
+      wave(.5);
+      S.vault = .1;
+      k.burst(e.at, [1, .3, .05], 240, 9, { swirl: 1 });
+      k.shell(e.at, [1, .7, .4], 110);
+      k.feathers(e.at, [1, .35, .08], 8);
+      say('It burns', { sub: 'Shoot its feathers down, then the eye', tone: 'ruby', life: 2.1, bold: true });
+      break;
+    case 'bell':
+      k.shell(e.at, [1, .7, .28], 90);
+      shake(.7);
+      wave(e.left ? .3 : .5);
+      if (!e.left) {
+        S.blaze = 1;
+        k.burst(e.at, COL.bell, 160, 7, { swirl: 1 });
+        say('The bell breaks', { sub: 'Every window hears it', life: 1.8, keep: true, bold: true });
+      }
+      break;
+    case 'rosary':
+      S.blaze = 1;
+      S.flash = Math.max(S.flash, .2);
+      wave(.4);
+      for (const ring of S.g.rings) if (ring.left < 1) for (const p of ring.pts(S.g.t)) k.burst(p, [1, .62, .2], 26, 4, { swirl: 1 });
+      say('Full rosary', { sub: '+' + num(e.pts), life: 2, keep: true, bold: true });
       break;
     case 'bossdown':
-      S.nova = 1;
       S.flash = Math.max(S.flash, .25);
       shake(1.5);
       ripple(1, e.at);
-      k.burst(e.at, [1, .5, .25], 420, 11, { swirl: 1 });
-      k.shell(e.at, [1, .9, .75], 160);
+      k.burst(e.at, [1, .42, .16], 420, 8, { swirl: 1 });
+      k.shell(e.at, [1, .9, .75], 120);
       k.feathers(e.at, [1, .45, .1], 60);
-      say('Destroyed', { sub: '+' + num(e.bonus) + ' for speed', life: 2 });
+      S.count = { from: Math.max(0, S.g.players[0].score - e.bonus), bonus: e.bonus };
+      for (const d of decks) d.clear();
       break;
   }
 }
@@ -387,6 +444,47 @@ function events() {
   }
   for (const e of ev) if (e.type !== 'over') apply(e);
   if (end) over();
+}
+
+// Let the camera follow the seraph during its second-form turn.
+function stare(cam, t) {
+  const k = s01(0, .4, t) * (1 - s01(.75, 1.4, t));
+  return level(cam.E, turn(cam.F, sight(cam.E, S.g.bossAt()), .55 * k), cam.U, { aspect: cam.aspect, focal: cam.focal * (1 + .3 * k) });
+}
+
+// Start and mark the one-shot beats of the victory film.
+function film() {
+  const g = S.g;
+  if (g.fall === null || g.over && !S.fall) return;
+  if (!S.fall) S.fall = new Fall(g.boss.fell, g.cam(0), calm());
+  const f = g.fall;
+  if (f >= .45 && !S.fall.start) {
+    S.fall.start = true;
+    if (S.phase === 'play') snd.play({ type: 'collide', k: 'start' });
+  }
+  if (f >= OPEN && !S.fall.open) {
+    S.fall.open = true;
+    S.flash = Math.max(S.flash, .3);
+    if (f < MERGE) shake(1);
+    if (calm()) S.sparks.clear();
+  }
+  if (f >= MERGE && !S.fall.merge) {
+    S.fall.merge = true;
+    if (S.phase === 'play') snd.play({ type: 'collide', k: 'merge' });
+    S.flash = Math.max(S.flash, .85);
+    shake(1.6);
+    S.shock = 1;
+    S.at = [.5, .5];
+    if (!calm()) {
+      S.sparks.burst([0, 0, 0], [1, .62, .24], 420, 26, { swirl: .5, from: 3 });
+      S.sparks.shell([0, 0, 0], [1, .9, .7], 160);
+    }
+  }
+  if (f >= MERGE + .45 && !S.fall.words) {
+    S.fall.words = true;
+    cards.call(wide() / high() < .9 ? 'The sky fell' : 'You brought down the sky', { life: 3, low: -.55, bold: true });
+    tell('You brought down the sky', 'Your score is ' + num(g.players[0].score));
+  }
 }
 
 function over(from = null, i = 0) {
@@ -527,6 +625,7 @@ function fight(dt) {
     g.step(dt);
     events();
     if (S !== was) return;
+    film();
   }
   if (S.want && !S.back && !S.cine) {
     if (g.over || g.card > 0) S.want = false;
@@ -547,6 +646,15 @@ function fight(dt) {
       shake(.45);
     }
   }
+  if (live && !duel && g.act < 2 && g.card <= 0 && !S.cine && !S.back) {
+    const ring = g.rings.find(q => q.left > 0), bell = g.live().find(q => q.type === 'bell');
+    const type = ring ? 'rosary' : bell ? 'bell' : null;
+    if (type && !S.told.has(type) && !decks[0].busy) {
+      S.told.add(type);
+      if (type === 'rosary') say('A rosary', { sub: 'Break all six red beads for a big prize', life: 2.6, bold: true });
+      else say('A bell', { sub: 'Hit it three times. Its ring shatters what is near', life: 2.6, bold: true });
+    }
+  }
   if (S.linger > 0) {
     S.linger -= dt;
     if (S.linger <= 0) cards.clear();
@@ -558,11 +666,24 @@ function fight(dt) {
   }
 
   const c = S.cine, slow = c || S.back ? .3 : g.over ? 1 : g.rate ?? 1, B = g.boss?.hp > 0 ? g.boss : null, p0 = g.players[0], quasar = g.quasar > 0;
-  S.sparks.step(dt * slow);
+  const filmShows = !!S.fall && !c && !S.back;
+  const well = filmShows ? S.fall.well(g.fall) : null;
+  S.sparks.step(dt * slow, well);
+  if (filmShows && !still) {
+    const twin = S.fall.twin(g.fall);
+    if (twin && twin.a >= .3) {
+      S.feed += dt * slow * 170;
+      const n = Math.floor(S.feed);
+      S.feed -= n;
+      for (let i = 0; i < n; i++) S.sparks.stream(twin.p, twin.m, well?.v);
+    }
+  }
   for (const p of S.pops) p.t += dt * (c ? .4 : 1);
   S.pops = S.pops.filter(p => p.t < 1.15);
   for (const d of decks) d.step(dt);
-  S.shown = Math.abs(p0.score - S.shown) < 1 ? p0.score : to(S.shown, c && !S.hitDone ? S.shown : p0.score, 12, dt);
+  S.shown = S.count
+    ? mix(S.count.from, p0.score, s01(MERGE + .5, MERGE + 1.7, g.fall || 0))
+    : Math.abs(p0.score - S.shown) < 1 ? p0.score : to(S.shown, c && !S.hitDone ? S.shown : p0.score, 12, dt);
   S.focus = to(S.focus, live && !duel && p0.focusing && !c ? 1 : 0, 11, dt);
   S.shake = Math.max(0, S.shake - 2.1 * dt);
   S.punch = to(S.punch, S.kick, 24, dt);
@@ -571,7 +692,19 @@ function fight(dt) {
   S.flash = to(S.flash, 0, 7, dt);
   S.wave += dt * slow;
   S.bump = to(S.bump, 0, 10, dt);
-  S.nova = Math.max(0, S.nova - (c || S.back ? 0 : .75 * dt));
+  if (!(c && !S.hitDone)) S.choir = Math.max(S.choir, S.base + (1 - S.base) * g.lit);
+  if (S.spark) {
+    S.spark.k = Math.max(0, S.spark.k - 1.1 * dt);
+    if (!S.spark.k) S.spark = null;
+  }
+  S.blaze = to(S.blaze, quasar ? .3 : 0, S.blaze > .3 || !quasar ? 1.1 : 3, dt);
+  S.vault = to(S.vault, g.boss?.form === 1 ? .42 : 1, 1.6, dt);
+  for (const q of S.waves) q.t += dt;
+  S.waves = S.waves.filter(q => q.t < 2.2);
+  if (S.turn) {
+    S.turn.t += dt;
+    if (S.turn.t >= 1.4) S.turn = null;
+  }
   S.heat = to(S.heat, g.boss ? quasar ? .5 : .2 + .2 * g.heat : quasar ? .75 : .8 * g.heat, 2.5, dt);
   S.jet = to(S.jet, quasar && (!g.boss || B) ? 1 : 0, quasar ? 3 : 5, dt);
   if (S.jet < .004 && !quasar) S.jet = 0;
@@ -581,11 +714,13 @@ function fight(dt) {
   S.home = s01(0, 1, S.near);
   const up = decks.some(d => d.word?.t > 0 || d.leaf?.t > 0 && d.leaf.out < 0);
   S.hush = to(S.hush, S.jet > .01 && live && !c && !S.back ? up ? 1 : .5 : 0, 9, dt);
-  for (const d of decks) d.ground = Math.max(S.jet, .6 * Math.min(1, 2 * S.nova));
+  for (const d of decks) d.ground = Math.max(S.jet, S.fall && g.fall >= MERGE ? .8 : 0);
 
   const V = views();
-  const world = { heat: S.heat, jet: S.jet, wave: S.wave, palette: S.palette, nova: still || c || S.back ? 0 : S.nova, lit: .6, quiet: S.intro ? 1 - S.intro.k : 1, vault: 1, hush: S.hush };
+  const bolts = g.bolts.filter(q => !q.feather), feathers = g.bolts.filter(q => q.feather && !q.dead).length;
+  const world = { heat: S.heat, jet: S.jet, wave: S.wave, palette: S.palette, nova: 0, lit: .6, quiet: S.intro ? 1 - S.intro.k : 1, vault: S.vault, choir: S.choir, spark: S.spark, blaze: S.blaze, waves: S.waves.map(q => ({ r: 2.4 + 10 * q.t, k: q.k * Math.exp(-1.1 * q.t) })), hush: S.hush };
   const fx = { hurt: 0, shock: still ? 0 : S.shock, at: S.at, dim: 1, rush: 0, focus: S.focus, flash: still ? 0 : S.flash, rays: .1 };
+  if (filmShows) S.fall.world(g.fall, world);
   const calmed = S.close ? 1 - s01(0, .35, S.close.k) : 1;
   lines.begin(g.t);
   G.begin(S.t);
@@ -613,10 +748,15 @@ function fight(dt) {
     for (let i = 0; i < V.length; i++) {
       const v = V[i];
       v.objs = objects(g, S.close?.one ? S.close.i : i);
+      if (S.fall) {
+        if (g.fall >= OPEN) v.objs = [];
+        else v.objs = v.objs.map(o => o.type === 'boss' ? { ...o, f: Math.max(.001, 1 - g.fall / OPEN) } : o);
+      }
       if (S.close?.one) v.objs = v.objs.map(broken);
       if (S.close?.one) v.cam = dive(S.close.from, still ? 0 : S.close.k, true);
       else {
-        v.cam = feel(g.cam(i));
+        v.cam = feel(S.fall ? S.fall.cam(g.fall, g.cam(0)) : g.cam(i));
+        if (S.turn && !still && !S.intro) v.cam = stare(v.cam, S.turn.t);
         if (S.intro) {
           v.cam = approach(v.cam);
           v.objs = v.objs.map(o => o.type === 'boss' ? o : { ...o, r: o.r * Math.max(.001, s01(2.5, 6, len(sub(o.p, v.cam.E)))) });
@@ -634,12 +774,17 @@ function fight(dt) {
         }
       }
       v.lines = lines.view(v.cam, v.asp);
+      if (filmShows && g.fall >= MERGE) {
+        const k = .75 * s01(MERGE + .4, MERGE + .9, g.fall);
+        lines.push(-v.asp - 1, -.8, v.asp + 1, -.8, .3, .3, 0, 0, [0, 0, 0], 0, k, k, 0, 0);
+      }
+      if (!duel && S.home > .01) for (const ring of g.rings) drawChain(lines, ring, g, S.home);
       if ((live || S.demo) && !g.over && S.home > .01) {
         v.tr = g.trace(i);
         drawTrace(lines, v.tr, i, { focus: S.focus, alpha: S.home });
       }
       const alpha = S.back || slain ? 0 : S.intro ? 1 : S.home;
-      drawBolts(lines, slain ? [] : g.bolts, S.back ? -1 : i, v.cam, alpha);
+      drawBolts(lines, slain ? [] : bolts, S.back ? -1 : i, v.cam, alpha);
       S.sparks.draw(lines, S.close?.one ? 0 : S.back ? s01(.5, 1, S.back.k) : 1);
       if (duel) v.fx = { hurt: still || S.close?.one ? 0 : g.players[i].hurt * .7 * calmed, focus: 0, shock: S.seat === i ? fx.shock : 0 };
       if (!S.back && !S.close?.one) {
@@ -653,7 +798,8 @@ function fight(dt) {
     }
   }
   if (S.back?.blind) fx.dim = 1 - .8 * s01(.1, .3, S.back.k) * (1 - s01(.42, .66, S.back.k));
-  if (!duel && !c) fx.hurt = still ? 0 : p0.hurt * calmed;
+  if (filmShows) fx.dim *= S.fall.dim(g.fall);
+  if (!duel && !c) fx.hurt = g.fall !== null ? 0 : still ? 0 : p0.hurt * calmed;
   const b = V[0].objs.find(o => o.type === 'boss' && !(o.f > 0));
   S.eyes = to(S.eyes, b && B ? clamp(b.open ?? 1, 0, 1) : 0, S.intro ? 5 : 1.6, dt);
   S.stare = to(S.stare, b && B ? b.a : 0, S.intro ? 14 : 6, dt);
@@ -667,7 +813,8 @@ function fight(dt) {
     }
   }
   world.bars = S.box * .11;
-  world.detail = S.intro ? .9 : c ? S.cineOf.kind === 'boss' ? .6 : .8 : g.boss && (S.back || S.nova > 0) ? .85 : S.jet > 0 || g.things.filter(q => q.flash > 0).length > 2 ? .9 : 1;
+  const ride = c || S.back;
+  world.detail = filmShows ? .9 : g.boss?.form === 1 && !ride ? feathers >= 2 ? .8 : .85 : S.intro || B && !ride ? .9 : c ? S.cineOf.kind === 'boss' ? .6 : .8 : g.boss && S.back ? .85 : S.jet > 0 || g.things.filter(q => q.flash > 0).length > 2 ? .9 : 1;
   lines.end();
   G.end();
   cams = V.map(v => v.cam);
@@ -689,8 +836,9 @@ function fight(dt) {
   }
   if (c) ride(c, S.cineOf);
   else if (S.back) ride(S.back.c, S.back.e, 1 - s01(0, .3, S.back.k));
+  if (S.count && g.fall >= MERGE) tally();
   if (S.demo && !c) sign();
-  snd.mood({ scene: c ? 'cine' : S.demo ? 'title' : g.boss ? 'boss' : 'play', heat: g.heat, quasar: g.quasar, focus: S.focus, act: g.act, cam: cams[0] });
+  snd.mood({ scene: c ? 'cine' : S.demo ? 'title' : g.boss ? 'boss' : 'play', heat: g.heat, quasar: g.quasar, focus: S.focus, act: g.act, cam: cams[0], ...(live && !duel ? { choir: S.choir, fall: g.fall } : {}) });
   snd.bolts(live && !c ? g.bolts : []);
   if (chan && ++S.n % 2 === 0) chan.postMessage(snapshot(V[0], world, { ...fx, from: undefined }));
 }
@@ -700,7 +848,8 @@ function ride(c, e, a = 1) {
   const chain = e.label === 'CHAIN' ? 'Chain of 4' : '', bent = e.bend >= 40, k = s01(.2, .45, c.t) * a;
   if (k < .01) return;
   const text = bent ? Math.round(c.degrees) + '°' : chain || LABEL[e.label] || (e.kind === 'boss' ? 'The last shot' : e.kind === 'player' ? 'The last hit' : 'Direct hit');
-  hud.say(text, -hud.a + .14, bent ? -.62 : -.68, bent ? .15 : .1, { align: 'left', alpha: k, even: bent, extra: .08, color: '#fff0d2', glow: hud.u * .02 });
+  const size = bent ? .15 : Math.min(.1, (2 * hud.a - .24) / span(text, 1));
+  hud.say(text, -hud.a + .14, bent ? -.62 : -.68, size, { align: 'left', alpha: k, even: bent, extra: .08, color: '#fff0d2', glow: hud.u * .02 });
   if (bent) hud.say(chain ? 'degrees of bend, chain of 4' : 'degrees of bend', -hud.a + .145, -.725, .04, { align: 'left', alpha: k, color: '#ffd38a' });
 }
 
@@ -711,8 +860,16 @@ function sign() {
   hud.say('Click to play', 0, -.86, Math.min(.056, .07 * a), { align: 'center', alpha: k * (calm() ? 1 : .8 + .2 * Math.sin(3 * S.t)), color: '#ffd38a' });
 }
 
+// Show the counted score after the merged holes have formed.
+function tally() {
+  const f = S.g.fall, k = s01(MERGE + .5, MERGE + .8, f), a = hud.a, h = Math.min(.13, .16 * a);
+  const size = h * (calm() ? 1 : 1 + .06 * Math.sin(Math.PI * s01(MERGE + 1.5, MERGE + 1.9, f)));
+  hud.say(num(S.shown), 0, -.83, size, { align: 'center', even: true, alpha: k, extra: .06, color: '#fff0d2', glow: hud.u * .02, back: .8 });
+  if (S.count.bonus > 0) hud.say('+' + num(S.count.bonus) + ' for speed', 0, -.945, Math.min(.034, .05 * a), { align: 'center', alpha: k, color: '#ffd38a', back: .7 });
+}
+
 function NAMES() {
-  return [...ACTS.map(a => a.name), 'Choose one', 'Duel', 'Quasar', 'Shielded', 'From behind', 'Slingshot', 'Full circle', 'Comet', 'You were hit', 'Lost to the dark', 'It shields itself', 'It is falling', 'Destroyed', 'Chain of 2', 'Chain of 3', 'Chain of 4', 'Chain of 5', 'Chain of 6'];
+  return [...ACTS.map(a => a.name), 'Choose one', 'Duel', 'Quasar', 'Shielded', 'From behind', 'Slingshot', 'Full circle', 'Comet', 'You were hit', 'Lost to the dark', 'It shields itself', 'It burns', 'You brought down the sky', 'The sky fell', 'A rosary', 'A bell', 'Full rosary', 'The bell breaks', 'Chain of 2', 'Chain of 3', 'Chain of 4', 'Chain of 5', 'Chain of 6'];
 }
 
 let chores = null;
@@ -738,7 +895,7 @@ function ready() {
     };
     const words = f => () => { hud.begin(); f(); };
     const small = s => words(() => { for (const h of [.031, .036, .038]) hud.say(s, 0, 0, h, { align: 'center' }); });
-    chores = [warmLenses, show({ palette: 2, eyes: 1, detail: .85 }), show({ palette: 2, eyes: 1, detail: .8 }), show({ palette: 2, eyes: 1, detail: .6 }), show({ jet: .5, detail: .9 }), show({ jet: .5, nova: .6, detail: .85 })];
+    chores = [warmLenses, show({ palette: 2, eyes: 1, detail: .85 }), show({ palette: 2, eyes: 1, detail: .8 }), show({ palette: 2, eyes: 1, detail: .6 }), show({ jet: .5, detail: .9 }), show({ twin: { p: [5, 0, 0], m: .6, a: 1 }, detail: .9 })];
     for (const name of NAMES()) chores.push(() => Cards.warm(name));
     for (const act of ACTS) for (const sentence of act.sub.match(/[^.]+\./g)) chores.push(small(sentence));
     for (const [k, [a, b]] of Object.entries(PERKS)) {
@@ -753,12 +910,20 @@ function ready() {
 
 function snapshot(v, world, fx) {
   const g = S.g, c = S.cine;
+  const bell = g.live().find(o => o.type === 'bell');
   return {
     k: 'state', phase: S.phase, mode: S.mode, act: g.act, name: g.rules.name, bend: g.rules.bend, card: g.card, left: g.left, t: g.t, world, fx: { ...fx, hurt: 0, focus: 0 },
-    objs: S.scr ? [] : c ? v.objs : objects(g, -1), boss: g.boss && { hp: g.boss.hp, max: g.boss.max }, quasar: g.quasar,
+    objs: S.scr ? [] : c ? v.objs : objects(g, -1), boss: g.boss && { hp: g.boss.hp, max: g.boss.max, form: g.boss.form }, quasar: g.quasar,
     cine: c ? { cam: v.cam, bolt: S.hitDone ? null : c.bolt(), deg: c.degrees } : null,
     players: g.players.map((p, i) => ({ E: g.posOf(i), ang: g.angAt(i, g.t), lift: p.lift, mx: p.mx, my: p.my, aspect: p.aspect, score: p.score, hp: p.hp, combo: p.combo })),
     bolts: g.bolts.map(({ id, owner, heavy, p }) => ({ id, owner, heavy, p })),
+    lit: S.mode === 'duel' ? undefined : g.lit,
+    fall: g.fall,
+    rings: g.rings.map(r => ({
+      id: r.id, left: r.left, pts: r.pts(g.t),
+      on: Array.from({ length: 6 }, (_, k) => g.things.some(o => o.type === 'bead' && o.ring === r.id && o.k === k && o.flash === 0))
+    })),
+    bell: bell ? { p: g.at(bell, g.t), left: bell.hits } : null,
     pops: S.pops.filter(p => !p.sent).map(p => { p.sent = true; return { at: p.at, kind: p.kind, pts: p.pts }; }),
     winner: g.winner, board: board.top(), saved: S.scr?.saved || null
   };
@@ -807,6 +972,7 @@ function down() {
   if (S.cine) { if (S.cine.k > .15) S.cine.skip(); return; }
   if (S.phase !== 'play') return;
   if (S.back) { S.want = true; S.tapped = false; return; }
+  if (S.g.fall !== null) { S.g.skipFall(); return; }
   if (S.intro && S.intro.skip < 0 && S.intro.t < 1.7) { S.intro.skip = 0; return; }
   S.g.press(0);
 }

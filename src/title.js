@@ -41,6 +41,7 @@ export class Title {
     this.done = null;
     this.hot = [0, 0];
     const b = board?.top()?.[0];
+    this.choir = board?.won?.() ? .92 : b ? .5 : .34;
     this.best = b ? b.score.toLocaleString('en-US') : '';
     this.who = b ? named(b.name) : '';
     this.el = [$('#solo'), $('#duel')];
@@ -90,7 +91,7 @@ export class Title {
       cam,
       T: 40 + t,
       objs: [],
-      world: { heat: .34 + .03 * Math.sin(.31 * t) + .5 * go, lit: s01(-.3, 1.6, t), vault: s01(0, 2.5, t) },
+      world: { heat: .34 + .03 * Math.sin(.31 * t) + .5 * go, lit: s01(-.3, 1.6, t), vault: s01(0, 2.5, t), choir: this.choir * s01(.6, 6.5, t), blaze: .16 * s01(3, 7, t) },
       fx: {
         flash: soft(.64, 1, q) ** 1.4,
         from: q > .45 ? [.5 + to[0] / asp / 2, .5 + to[1] / 2] : undefined,
@@ -105,6 +106,10 @@ export class Title {
   lines(L) {
     const t = this.t, k0 = this.ready * (1 - s01(0, .5, this.out)), a = this.asp;
     if (k0 <= 0) return;
+    const night = k0 * (.35 + .65 * s01(.3, .9, this.choir));
+    for (const [y, w, k] of [[this.plan.name + .11, .13, .5], [this.plan.line, .1, .55], [-.95, .3, .85]]) {
+      L.push(-a - 1, y, a + 1, y, w, w, 0, 0, [0, 0, 0], 0, k * night, k * night, 0, 0);
+    }
     for (let i = 0; i < 54; i++) {
       const life = 9 + 8 * hash(i), ph = t / life + hash(i + 200), n = Math.floor(ph), f = ph - n, h = 7 * i + 131 * n;
       const x = (2 * hash(h) - 1) * a + .06 * Math.sin(.3 * t + i) + .05 * f;

@@ -1,4 +1,4 @@
-const CACHE = 'event-horizon-5';
+const CACHE = 'event-horizon-6';
 const FILES = [
   './',
   'index.html',
@@ -22,6 +22,7 @@ const FILES = [
   'src/lines.js',
   'src/particles.js',
   'src/cine.js',
+  'src/fall.js',
   'src/scene.js',
   'src/hud.js',
   'src/audio.js',
