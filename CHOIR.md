@@ -1,8 +1,7 @@
 # The Choir: the look of the whole game
 
 The black hole is the rose window of a cathedral with no walls. Everything in the game is glass, lead, gilt, feather or candlelight.
-Reference pictures, already approved by the owner: `dev/looks/choir/{title,play,boss,end}.jpg`, and live at `/dev/looks/choir/` (its `main.js` holds
-the exact code for those four scenes). **The real game must look at least as good as those pictures, at every moment, not only in chosen ones.**
+Reference pictures, already approved by the owner: `dev/looks/choir/{title,play,boss,end}.jpg`. **The real game must look at least as good as those pictures, at every moment, not only in chosen ones.**
 
 ## Rules of the look
 1. **Material.** Coloured glass in black lead, dull gilt, bone-white cut lettering, warm dust in the air. Nothing neon, no hologram, no thin sci-fi rings, no rounded pills, no system font, no emoji.

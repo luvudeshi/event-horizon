@@ -6,6 +6,8 @@ Gravity bends the light, so a target is not where you see it. It bends your shot
 
 **Play it: https://event-horizon-seven-psi.vercel.app** (crowd screen: add `/crowd.html`)
 
+**Built with JetBrains.** All of the game's code was written by Junie, JetBrains' coding agent, from detailed written specs ([`.junie/specs`](.junie/specs)). The project is set up for WebStorm.
+
 ## Run it
 
 Needs [Node.js](https://nodejs.org) and a browser with WebGL 2. There is nothing to install or build.
