@@ -519,8 +519,7 @@ export class Game {
 
   danceTick(dt) {
     this.left = Math.max(0, HOUR.merge - this.fall);
-    const two = this.second();
-    if (two) for (const o of this.live()) if (!o.moon && len(sub(this.at(o), two.p)) < 1.1 * two.m) {
+    for (const o of this.live()) if (this.eaten(o, this.t)) {
       const at = this.at(o);
       o.flash = -1;
       this.emit('swallow', { owner: -1, at });
@@ -538,6 +537,17 @@ export class Game {
       this.gap = 0;
       this.danceWave();
     }
+  }
+
+  eaten(o, t) {
+    const at = this.at(o, t), two = this.second(t);
+    return o.type !== 'plume' && len(at) < 1.2 || !!two && !o.moon && len(sub(at, two.p)) < 1.1 * two.m;
+  }
+
+  lasts(o, u) {
+    if (this.fall === null || this.fall + u >= HOUR.merge || o.life !== undefined && this.t + u - o.born >= o.life) return false;
+    for (let t = 0; t < u; t += .1) if (this.eaten(o, this.t + t)) return false;
+    return !this.eaten(o, this.t + u);
   }
 
   targets(i) {
@@ -576,17 +586,18 @@ export class Game {
     const offer = (d, c) => { if (c < cost) { cost = c; best = d; } };
     for (const T of this.targets(i)) {
       const late = c => c && (!(T.from > 0) || c.t > T.from);
+      const valid = c => late(c) && (this.fall === null || !T.thing || this.lasts(T.thing, c.t));
       const c = contact(from, dir, bend, T.at, (T.rad + grow) * .92, 2.6, two);
-      if (late(c) && !this.isBlocked(T, c, heavy)) return dir;
+      if (valid(c) && !this.isBlocked(T, c, heavy)) return dir;
       const s = refine(from, dir, bend, T.at, 5, T.rad * .5, two), a = angle(s.dir, dir);
       if (s.dist < T.rad && a < cost) {
-        if (T.from > 0) {
+        if (this.fall !== null || T.from > 0) {
           const meeting = contact(from, s.dir, bend, T.at, T.rad + grow, 2.6, two);
-          if (!late(meeting)) continue;
+          if (!valid(meeting)) continue;
         }
         if (T.shield > 0 && !heavy) {
           const k = contact(from, s.dir, bend, T.at, T.rad, 2.6, two);
-          if (k && this.isBlocked(T, k, heavy)) offer(s.dir, cost * .999);
+          if (valid(k) && this.isBlocked(T, k, heavy)) offer(s.dir, cost * .999);
           else offer(s.dir, a);
         } else offer(s.dir, a);
       }
@@ -594,7 +605,7 @@ export class Game {
         const n = nrm(mul(from, -1)), e = nrm(add(dir, n, -dot(dir, n)));
         for (const k of [.35, -.35, .7, -.7, 1, -1]) {
           const d = nrm(add(dir, e, k * this.rules.assist)), q = contact(from, d, bend, T.at, T.rad * .95, 2.6, two);
-          if (late(q) && !this.isBlocked(T, q, heavy)) offer(d, Math.abs(k) * this.rules.assist * .99);
+          if (valid(q) && !this.isBlocked(T, q, heavy)) offer(d, Math.abs(k) * this.rules.assist * .99);
         }
       }
     }
@@ -685,6 +696,7 @@ export class Game {
         if (!lock && !dead) for (const q of T) {
           if (len(sub(q.at(t), b.p)) < q.rad + (heavy ? HEAVY_RAD : 0)) {
             if (q.kind === 'boss' && t <= q.from) { dead = true; break; }
+            if (this.fall !== null && q.thing && !this.lasts(q.thing, t)) continue;
             if (this.isBlocked(q, { t, v: b.v }, heavy)) dead = true;
             else if (!lock) { lock = true; hit = pts.length; }
           }
@@ -833,7 +845,8 @@ export class Game {
       if (b.vol) b.vol.saved = true;
       this.end(b);
     }
-    this.mergeRing();
+    if (this.gentle) for (const o of this.live()) o.flash = -1;
+    else this.mergeRing();
   }
 
   mergeRing() {

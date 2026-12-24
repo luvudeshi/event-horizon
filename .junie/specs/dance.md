@@ -66,6 +66,8 @@ Tests, test/twin.test.js (node:test, short, in the style of the other tests): th
 
 Tests, test/dance.test.js: use the helper `stage(2)` and set the fall up the way the game does (hit the boss to death through hitBoss or a played run). (1) A shot fired with assist set to 0 passes within 1e-6 of every point of the trace taken at the moment of firing, at five times of the dance, with a time step of 1/60 and 1/144 alike. (2) When the trace locks on a target, a shot fired then hits that target (50 seeded aims with solve at least; every one). (3) A shot between the holes that hits is called BETWEEN and pays more. (4) Points are double, `danced` adds up, nothing can hurt. (5) There is always something to shoot within .9 s from go to 1.6 s before the merge in 6 bot runs. (6) At most 8 things. (7) Everything ends: over at fall = end. (8) Same seed, same result. Update test/fall.test.js to the new times. Duel tests must pass unchanged.
 
+**The aim line never promises what cannot happen.** Of 496 aims on which the line locked 8 missed: the target's life had ended before the shot came, or the merge came first. New method `lasts(o, u)`, used only in the fall: true if the thing o is still there u seconds from now: its age then is under its `life` (if it has one), the merge has not come, and at no time from now to then in steps of .1 s it has been swallowed (`eaten(o, t)`: no moon and nearer than 1.1 * m to the second hole, or no plume and nearer than 1.2 to the first; danceTick uses the same `eaten`, so moons too are swallowed by the first hole). In the fall trace() locks, and assist() takes a meeting, only when `lasts` says yes at the time of the meeting; worked out only when a meeting is found.
+
 ## C. The picture (src/shaders.js, src/render.js)
 
 The TWIN program now draws figures. `scene()`: for TWIN the string is HEAD, SETUP, DISC, SKY, LAMP, FIGURES, RIPPLE, TWIN. render.js: `this.objects(q, v)` is called for every program.
@@ -116,3 +118,11 @@ Without `cam.twin` everything stays as it is.
 ## G. Crowd screen (src/crowd.js)
 
 In the fall it shows the figures and, in the dance, the bolts and the player's seat with the solid way of the shot bent by both holes: `ray()` takes the second hole of the message (at rest at its present place) in stepBolt; the dotted way is left out. The second hole is drawn at the place in the message, also with reduced motion. `cam.twin` is set on its camera as in main.js, before anything is projected. The line under the score reads 'Two holes. Double score' in the dance; times come from HOUR through fall.js as now.
+
+## H. After looking at it (main.js, play.js, game.js)
+
+1. The score on screen fell back to its old value for a moment at the merge. `S.shown` follows the score until MERGE + .4 (the display is gone by then); from there the closing count runs as before (its s01 from MERGE + .5).
+2. At the merge every deck is cleared (`d.clear()`), so that no call hangs over the white ring.
+3. play.js: the left window and its words stay those of the dance while `g.fall !== null`, so that 'Heat' does not flash up while the display fades.
+4. With reduced motion (`gentle`) there is no ring: in mergeDance every living thing just goes (`flash = -1`), without `gone`.
+5. In the dance calls stand lower, clear of the holes: in `say()` low is -.7 while g.dance (the other place offered stays .36).

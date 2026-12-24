@@ -273,7 +273,7 @@ function say(text, o = {}, i = 0) {
     return;
   }
   const d = S.mode === 'duel' ? decks[i] : decks[0], low = d.low ?? d.base(S.g.players[0].aspect);
-  d.call(text, { ...o, low: room(d, text, .1, [low > 0 ? -.6 : low, S.g.players[0].aspect < .7 ? .46 : .36], o.life || 1.25, S.mode === 'duel' ? i : 0) });
+  d.call(text, { ...o, low: room(d, text, .1, [S.g.dance ? -.7 : low > 0 ? -.6 : low, S.g.players[0].aspect < .7 ? .46 : .36], o.life || 1.25, S.mode === 'duel' ? i : 0) });
 }
 
 function shake(k) { S.shake = Math.max(S.shake, k); }
@@ -494,6 +494,7 @@ function film() {
   }
   if (f >= MERGE && !S.fall.merge) {
     S.fall.merge = true;
+    for (const d of decks) d.clear();
     if (S.phase === 'play') snd.play({ type: 'collide', k: 'merge' });
     S.flash = Math.max(S.flash, .85);
     shake(1.6);
@@ -708,7 +709,7 @@ function fight(dt) {
   for (const p of S.pops) p.t += dt * (c ? .4 : 1);
   S.pops = S.pops.filter(p => p.t < 1.15);
   for (const d of decks) d.step(dt);
-  S.shown = S.count && g.fall >= MERGE
+  S.shown = S.count && g.fall >= MERGE + .4
     ? mix(S.count.from, p0.score, s01(MERGE + .5, MERGE + 1.7, g.fall || 0))
     : Math.abs(p0.score - S.shown) < 1 ? p0.score : to(S.shown, c && !S.hitDone ? S.shown : p0.score, 12, dt);
   S.focus = to(S.focus, live && !duel && p0.focusing && !c ? 1 : 0, 11, dt);

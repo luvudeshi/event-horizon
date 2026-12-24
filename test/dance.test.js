@@ -80,6 +80,21 @@ test('fifty seeded aimed traces lock and the fired shot hits their target', () =
   }
 });
 
+test('a comet only locks when it survives until the shot arrives', () => {
+  const traceForLife = life => {
+    const g = danceGame(27, HOUR.go + 2);
+    g.aim(0, .61, .32);
+    const path = g.trace(0).pts, i = 20;
+    assert.ok(path.length > i);
+    const o = g.put('comet', { life }), point = path[i], at = g.at.bind(g);
+    g.at = (thing, t) => thing === o ? point : at(thing, t);
+    return g.trace(0).lock;
+  };
+
+  assert.equal(traceForLife(.01), false);
+  assert.equal(traceForLife(5.2), true);
+});
+
 test('a between-hole shot is labelled and paid once, and its trace reports the corridor', () => {
   const g = danceGame(19, HOUR.go + 3), p = g.players[0];
   let trace, aim;
@@ -167,6 +182,15 @@ test('merge ends shots, expands its no-score ring, and the run ends at HOUR.end'
   assert.equal(g.over, true);
   assert.equal(g.fall, HOUR.end);
   assert.ok(ev.some(e => e.type === 'over'));
+});
+
+test('gentle merge removes every living thing without ring events', () => {
+  const g = danceGame(8, HOUR.merge - 1 / 120), things = [g.put('drifter'), g.put('comet')], at = g.at.bind(g);
+  g.gentle = true;
+  g.at = (thing, t) => things.includes(thing) ? [20, 0, 0] : at(thing, t);
+  g.tick(1 / 120);
+  assert.ok(things.every(o => o.flash === -1));
+  assert.equal(g.drain().some(e => e.type === 'gone'), false);
 });
 
 test('equal seeds produce identical dance waves and end states', () => {
