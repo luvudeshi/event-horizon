@@ -48,8 +48,8 @@ function changes(a, b) {
       for (const p of q.pts) sparks.shell(p, [1, .8, .35], 16);
     }
   }
-  if (a.bell && b.bell && b.bell.left < a.bell.left || a.bell?.left === 1 && b.bell === null) {
-    const left = b.bell ? b.bell.left : 0, p = b.bell?.p || a.bell.p;
+  if (b.rung && b.rung.n !== a.rung?.n) {
+    const { at: p, left } = b.rung;
     if (p) sparks.shell(p, [1, .75, .3], left ? 40 : 90);
     news = { text: left ? 'The bell rings' : 'The bell breaks', sub: left ? 'Its wave shatters what is near' : 'Three hits', t: 0 };
   }
@@ -307,7 +307,7 @@ export function frame(dt) {
   const FX = { shock: 0, rays: .1 };
   if (live && mode !== 'end' && !still.matches) Object.assign(FX, { shock: M.fx.shock || 0, at: mode === 'ride' ? M.fx.at : [.5, .5 + view.rise / 2], rush: M.fx.rush || 0, flash: (M.fx.flash || 0) * .5 });
   FX.dim = 1;
-  const WORLD = { heat: .34, jet: 0, wave: 9, palette: 0, nova: 0, ...W, hush: 0, planet: null, near: 0, lit: mode === 'ride' ? .7 : mode === 'idle' ? .85 : calm ? .62 : .5, quiet: calm ? 1 : .45, vault: calm ? .8 : 1 };
+  const WORLD = { heat: .34, jet: 0, wave: 9, palette: 0, ...W, hush: 0, planet: null, near: 0, lit: mode === 'ride' ? .7 : mode === 'idle' ? .85 : calm ? .62 : .5, quiet: calm ? 1 : .45, vault: calm ? .8 : 1 };
   if (mode === 'idle' && Number.isFinite(D.lit)) WORLD.choir = D.lit;
   if (fall) { WORLD.quiet = .15; WORLD.lit = .85; WORLD.vault = 1; }
   if (still.matches) {

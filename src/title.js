@@ -1,4 +1,5 @@
 import { panes } from './font.js';
+import { LEAST } from './hud.js';
 import { mul, add, nrm, cross, clamp } from './physics.js';
 import { named } from './board.js';
 import { mix, mix3, s01, soft, hash, look, sun, calm, seat, warmth, tell, wide, touch, PANE, $ } from './cards.js';
@@ -184,13 +185,14 @@ export class Title {
     hud.say(LINE, 0, P.line, P.lineH, { align: 'center', alpha: s01(4.3, 5.4, t) * k });
     const f = .75 * s01(5, 6.2, t + (calm() ? 1 : 0)) * k, x = asp - .06, h = .0235, gold = '#ffd38a';
     if (P.tall < .5) {
+      const real = Math.max(1, LEAST / (h * hud.u));
       if (!touch()) for (let i = 0; i < KEYS.length; i++) {
-        const [letter, meaning] = KEYS[i], y = -.94 + (2 - i) * .058;
+        const [letter, meaning] = KEYS[i], y = -.94 + (2 - i) * .058 * real;
         hud.say(letter, -x, y, h, { alpha: f, color: gold });
-        hud.say(meaning, -x + .052, y, h, { alpha: f });
+        hud.say(meaning, -x + .052 * real, y, h, { alpha: f });
       }
       if (this.best !== '') {
-        hud.say('Best today', x, -.882, h, { align: 'right', alpha: f });
+        hud.say('Best today', x, -.94 + .058 * real, h, { align: 'right', alpha: f });
         hud.say(this.who + '  ' + this.best, x, -.94, h, { align: 'right', alpha: f, color: gold });
       }
     } else {

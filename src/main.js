@@ -10,7 +10,7 @@ import { Hud } from './hud.js';
 import { Game, Bot, ACTS } from './game.js';
 import { Title } from './title.js';
 import { End } from './end.js';
-import { Cards, cards, calm, mix, mix3, s01, soft, tell, wide as span } from './cards.js';
+import { Cards, cards, calm, mix, mix3, s01, soft, tell, touch, wide as span } from './cards.js';
 import { Fall, OPEN, MERGE } from './fall.js';
 import { playGlass, playWords } from './play.js';
 import { drawTrace, drawBolts, drawRide, drawChain, clearBolts } from './light.js';
@@ -53,7 +53,7 @@ let S, cams = [camera(0, .17)];
 function fresh(phase, mode = 'solo') {
   return {
     phase, mode, g: new Game({ seed: (Math.random() * 2 ** 31) | 0, mode }), scr: null, demo: false, bots: [], sparks: new Sparks(1600), cine: null, held: [], later: null, back: null, close: null, gate: null, pops: [],
-    t: 0, idle: 0, shown: 0, dawn: 0, dusk: 0, shake: 0, kick: 0, punch: 0, shock: 0, seat: 0, flash: 0, heat: 0, jet: 0, focus: 0, palette: 0, eyes: 0, stare: 0, bump: 0, box: 0, n: 0, fell: 0, linger: 0, hush: 0,
+    t: 0, rest: 9, hurry: false, skip: 0, rung: null, idle: 0, shown: 0, dawn: 0, dusk: 0, shake: 0, kick: 0, punch: 0, shock: 0, seat: 0, flash: 0, heat: 0, jet: 0, focus: 0, palette: 0, eyes: 0, stare: 0, bump: 0, box: 0, n: 0, fell: 0, linger: 0, hush: 0,
     choir: 0, base: 0, blaze: 0, vault: 1, spark: null, waves: [], turn: null, fall: null, count: null, told: new Set(), feed: 0,
     at: [.5, .5], wave: 9, p2: [0, 0], keys: {}, padFire: false, home: 1, near: 1, intro: null, want: false, tapped: false
   };
@@ -109,7 +109,6 @@ function play(mode = 'solo') {
 }
 
 function finish() {
-  if (S.mode !== 'duel' && S.g.boss?.hp <= 0) board.win();
   S.phase = 'end';
   S.t = S.idle = 0;
   S.gate = S.close = S.cine = S.back = null;
@@ -119,6 +118,13 @@ function finish() {
   S.scr = new End(S, board);
   document.body.dataset.phase = 'end';
   sendArt();
+}
+
+// Skip or finish the collision ride.
+function hasten() {
+  if (S.hurry || S.g.fall >= MERGE) { finish(); return; }
+  S.hurry = true;
+  S.cine?.skip();
 }
 
 function pass(then, dur = .32, light = false, idle = false) {
@@ -290,7 +296,7 @@ function apply(e) {
       } else {
         const last = e.act === 2, tall = S.g.players[0].aspect < .7;
         if (last && !calm()) S.intro = { t: 0, k: 0, skip: -1 };
-        cards.act({ ...e, wait: last ? (calm() ? .5 : 1.7) : 0 });
+        cards.act({ ...e, sub: last && tall ? 'Hit the eye before it fires.' : e.sub, wait: last ? (calm() ? .5 : 1.7) : 0 });
         const spots = tall ? [-.36, .46] : last ? [-.52, S.g.players[0].combo > 1 ? .36 : .46] : [-.6, -.7, ...(S.g.players[0].aspect > 1.4 ? [-.78] : []), .36, ...(e.act === 0 ? [.5] : [])];
         const from = last ? (calm() ? .5 : 1.5) : 0;
         cards.low = room(cards, e.name, .15, spots, 2, 0, from);
@@ -344,7 +350,7 @@ function apply(e) {
     case 'block':
       k.burst(e.at, [.5, .75, 1], 26, 3, { swirl: 0 });
       k.feathers(e.at, [.3, .55, 1], 5);
-      if (live && !S.toldBlock) {
+      if (live && !e.early && !S.toldBlock) {
         S.toldBlock = 1;
         say('Shielded', { tone: 'cobalt', sub: 'Curve in from behind, or hold and release a heavy shot', life: 2.4, keep: true });
       }
@@ -371,7 +377,7 @@ function apply(e) {
         ripple(1, null, e.i);
         S.at = duel ? [(e.i + .5) / 2, .5] : [.5, .5];
       }
-      if (!duel) say('You were hit', { sub: 'Minus 250. Shoot its shots down.', tone: 'ruby', life: 1.4 });
+      if (!duel) say('You were hit', { sub: S.g.boss?.form === 1 ? 'Its eye heals. Shoot the feathers down.' : 'Minus 250. Shoot its shots down.', tone: 'ruby', life: 1.4 });
       break;
     case 'bossphase':
       if (e.phase === 1) {
@@ -397,6 +403,7 @@ function apply(e) {
       say('It burns', { sub: 'Shoot its feathers down, then the eye', tone: 'ruby', life: 2.1, bold: true });
       break;
     case 'bell':
+      S.rung = { at: e.at, left: e.left, n: (S.rung?.n || 0) + 1 };
       k.shell(e.at, [1, .7, .28], 90);
       shake(.7);
       wave(e.left ? .3 : .5);
@@ -414,6 +421,7 @@ function apply(e) {
       say('Full rosary', { sub: '+' + num(e.pts), life: 2, keep: true, bold: true });
       break;
     case 'bossdown':
+      if (live && !duel) board.win();
       S.flash = Math.max(S.flash, .25);
       shake(1.5);
       ripple(1, e.at);
@@ -456,15 +464,17 @@ function stare(cam, t) {
 function film() {
   const g = S.g;
   if (g.fall === null || g.over && !S.fall) return;
-  if (!S.fall) S.fall = new Fall(g.boss.fell, g.cam(0), calm());
+  const still = calm();
+  if (S.fall && S.fall.still !== still) { S.fall.still = still; S.dusk = 1; }
+  if (!S.fall) S.fall = new Fall(g.boss.fell, g.cam(0), still);
   const f = g.fall;
+  if (S.hurry && g.skipFall()) S.hurry = false;
   if (f >= .45 && !S.fall.start) {
     S.fall.start = true;
     if (S.phase === 'play') snd.play({ type: 'collide', k: 'start' });
   }
   if (f >= OPEN && !S.fall.open) {
     S.fall.open = true;
-    S.flash = Math.max(S.flash, .3);
     if (f < MERGE) shake(1);
     if (calm()) S.sparks.clear();
   }
@@ -512,6 +522,7 @@ function input(dt) {
 export function frame(dt, raw = 16) {
   const was = S;
   S.t += dt;
+  S.rest += dt;
   S.idle += dt;
   if (S.phase !== 'end') gfx.pace(raw);
   setAspect();
@@ -720,7 +731,7 @@ function fight(dt) {
 
   const V = views();
   const bolts = g.bolts.filter(q => !q.feather), feathers = g.bolts.filter(q => q.feather && !q.dead).length;
-  const world = { heat: S.heat, jet: S.jet, wave: S.wave, palette: S.palette, nova: 0, lit: .6, quiet: S.intro ? 1 - S.intro.k : 1, vault: S.vault, choir: S.choir, spark: S.spark, blaze: S.blaze, waves: S.waves.map(q => ({ r: 2.4 + 10 * q.t, k: q.k * Math.exp(-1.1 * q.t) })), hush: S.hush };
+  const world = { heat: S.heat, jet: S.jet, wave: S.wave, palette: S.palette, lit: .6, quiet: S.intro ? 1 - S.intro.k : 1, vault: S.vault, choir: S.choir, spark: S.spark, blaze: S.blaze, waves: S.waves.map(q => ({ r: 2.4 + 10 * q.t, k: q.k * Math.exp(-1.1 * q.t) })), hush: S.hush };
   const fx = { hurt: 0, shock: still ? 0 : S.shock, at: S.at, dim: 1, rush: 0, focus: S.focus, flash: still ? 0 : S.flash, rays: .1 };
   if (filmShows) S.fall.world(g.fall, world);
   const calmed = S.close ? 1 - s01(0, .35, S.close.k) : 1;
@@ -752,7 +763,7 @@ function fight(dt) {
       v.objs = objects(g, S.close?.one ? S.close.i : i);
       if (S.fall) {
         if (g.fall >= OPEN) v.objs = [];
-        else v.objs = v.objs.map(o => o.type === 'boss' ? { ...o, f: Math.max(.001, 1 - g.fall / OPEN) } : o);
+        else v.objs = v.objs.map(o => o.type === 'boss' ? { ...o, p: S.fall.eye(g.fall), f: Math.max(.001, 1 - g.fall / OPEN) } : o);
       }
       if (S.close?.one) v.objs = v.objs.map(broken);
       if (S.close?.one) v.cam = dive(S.close.from, still ? 0 : S.close.k, true);
@@ -817,7 +828,7 @@ function fight(dt) {
   }
   world.bars = S.box * .11;
   const riding = c || S.back;
-  world.detail = filmShows ? .9 : g.boss?.form === 1 && !riding ? feathers >= 2 ? .8 : .85 : S.intro || B && !riding ? .85 : c ? S.cineOf.kind === 'boss' ? .6 : .8 : g.boss && S.back ? .85 : S.jet > 0 ? .85 : g.things.filter(q => q.flash > 0).length > 2 ? .9 : 1;
+  world.detail = filmShows ? .9 : g.boss?.form === 1 && !riding ? feathers >= 2 ? .8 : .85 : S.intro || B && !riding ? S.jet > 0 ? .8 : .85 : c ? S.cineOf.kind === 'boss' ? .6 : .8 : g.boss && S.back ? .85 : S.jet > 0 ? .85 : g.things.filter(q => q.flash > 0).length > 2 ? .9 : 1;
   lines.end();
   G.end();
   cams = V.map(v => v.cam);
@@ -840,6 +851,7 @@ function fight(dt) {
   if (c) ride(c, S.cineOf);
   else if (S.back) ride(S.back.c, S.back.e, 1 - s01(0, .3, S.back.k));
   if (S.count && g.fall >= MERGE) tally();
+  offer(dt);
   if (S.demo && !c) sign();
   snd.mood({ scene: c ? 'cine' : S.demo ? 'title' : g.boss ? 'boss' : 'play', heat: g.heat, quasar: g.quasar, focus: S.focus, act: g.act, cam: cams[0], ...(live && !duel ? { choir: S.choir, fall: g.fall } : {}) });
   snd.bolts(live && !c ? g.bolts : []);
@@ -871,6 +883,13 @@ function tally() {
   if (S.count.bonus > 0) hud.say('+' + num(S.count.bonus) + ' for speed', 0, -.945, Math.min(.034, .05 * a), { align: 'center', alpha: k, color: '#ffd38a', back: .7 });
 }
 
+// Offer a skip while the collision is in progress.
+function offer(dt) {
+  const g = S.g, on = S.phase === 'play' && S.fall && !S.cine && !S.back && g.fall >= 2 && g.fall < MERGE - .4 && S.rest > .8;
+  S.skip = to(S.skip, on ? 1 : 0, 9, dt);
+  if (S.skip > .01) hud.say(touch() ? 'Tap to skip' : 'Click to skip', 0, -.92, .034, { align: 'center', alpha: .8 * S.skip, back: .8 });
+}
+
 function NAMES() {
   return [...ACTS.map(a => a.name), 'Choose one', 'Duel', 'Quasar', 'Shielded', 'From behind', 'Slingshot', 'Full circle', 'Comet', 'You were hit', 'Lost to the dark', 'It shields itself', 'It burns', 'You brought down the sky', 'The sky fell', 'A rosary', 'A bell', 'Full rosary', 'The bell breaks', 'Chain of 2', 'Chain of 3', 'Chain of 4', 'Chain of 5', 'Chain of 6'];
 }
@@ -898,14 +917,19 @@ function ready() {
     };
     const words = f => () => { hud.begin(); f(); };
     const small = s => words(() => { for (const h of [.031, .036, .038]) hud.say(s, 0, 0, h, { align: 'center' }); });
-    chores = [warmLenses, show({ palette: 2, eyes: 1, detail: .85 }), show({ palette: 2, eyes: 1, detail: .8 }), show({ palette: 2, eyes: 1, detail: .6 }), show({ jet: .5, detail: .85 }), show({ twin: { p: [5, 0, 0], m: .6, a: 1 }, detail: .9 })];
+    chores = [warmLenses, show({ palette: 2, eyes: 1, detail: .85 }), show({ palette: 2, eyes: 1, detail: .8 }), show({ palette: 2, eyes: 1, detail: .6 }), show({ jet: .5, detail: .85 }), show({ detail: 1 }), show({ detail: .95 }), show({ twin: { p: [5, 0, 0], m: .6, a: 1 }, detail: .9 })];
     for (const name of NAMES()) chores.push(() => Cards.warm(name));
     for (const act of ACTS) for (const sentence of act.sub.match(/[^.]+\./g)) chores.push(small(sentence));
     for (const [k, [a, b]] of Object.entries(PERKS)) {
       chores.push(small(a), small(b), words(() => hud.sign(k, 50, 50, Math.max(13, .036 * hud.u))));
     }
     for (const s of ['Double score. Time is yours.', 'Minus 250. Shoot its shots down.', 'Heavy shots break through', 'Curve in from behind, or hold and release a heavy shot', 'Charging', 'Shoot it down', 'in a row', 'degrees of bend', 'Double score']) chores.push(small(s));
-    for (const h of [.084, .07, .05, .056, .053, .046, .15]) chores.push(words(() => hud.say('0123456789,', 0, 0, h, { align: 'center', even: h === .084 || h === .056 || h === .15, bevel: h > .054 || h === .05 })));
+    for (const h of [.084, .0745, .07, .05, .056, .053, .046, .15]) chores.push(words(() => hud.say('0123456789,', 0, 0, h, { align: 'center', even: h === .084 || h === .0745 || h === .056 || h === .15, bevel: h > .054 || h === .05 })));
+    for (const [text, scale] of [['0123456789,', 1], ['+', 1.06]]) chores.push(words(() => {
+      const tallySize = Math.min(.13, .16 * hud.a), tallyOptions = { align: 'center', even: true, alpha: 1, extra: .06, color: '#fff0d2', glow: hud.u * .02, back: .8 };
+      hud.say(text, 0, 0, tallySize * scale, tallyOptions);
+    }));
+    chores.push(words(() => hud.say('+0123456789, for speed', 0, 0, Math.min(.034, .05 * hud.a), { align: 'center', alpha: 1, color: '#ffd38a', back: .7 })));
     chores.push(words(() => { hud.eye(50, 50, .0275 * hud.u, 1); hud.eye(50, 50, .0275 * hud.u, 0); }));
   }
   chores.shift()?.();
@@ -927,6 +951,7 @@ function snapshot(v, world, fx) {
       on: Array.from({ length: 6 }, (_, k) => g.things.some(o => o.type === 'bead' && o.ring === r.id && o.k === k && o.flash === 0))
     })),
     bell: bell ? { p: g.at(bell, g.t), left: bell.hits } : null,
+    rung: S.rung,
     pops: S.pops.filter(p => !p.sent).map(p => { p.sent = true; return { at: p.at, kind: p.kind, pts: p.pts }; }),
     winner: g.winner, board: board.top(), saved: S.scr?.saved || null
   };
@@ -971,11 +996,12 @@ function start() {
 }
 
 function down() {
+  S.rest = 0;
   if (S.phase === 'title') { start(); return; }
   if (S.cine) { if (S.cine.k > .15) S.cine.skip(); return; }
   if (S.phase !== 'play') return;
   if (S.back) { S.want = true; S.tapped = false; return; }
-  if (S.g.fall !== null) { S.g.skipFall(); return; }
+  if (S.g.fall !== null) { if (S.skip > .3) S.g.skipFall(); return; }
   if (S.intro && S.intro.skip < 0 && S.intro.t < 1.7) { S.intro.skip = 0; return; }
   S.g.press(0);
 }
@@ -1004,6 +1030,10 @@ $('#pic').onclick = e => {
 window.addEventListener('keydown', e => {
   S.idle = 0;
   if (e.key === 'Escape') {
+    if (S.phase === 'play' && S.g.fall !== null) {
+      if (!S.gate) hasten();
+      return;
+    }
     if (S.phase !== 'title' || S.demo) home();
     return;
   }

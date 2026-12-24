@@ -37,8 +37,8 @@ Left alone for 20 seconds, the title lets a bot play. Any press starts your turn
 1. **Shoot what you see** (15 s). Shots follow exactly the same curve as light, so aiming at a target's image works. This is the whole tutorial. Near the end a gilt bell comes down.
 2. **Choose a power** by shooting it: split shot, echo, blast or lens.
 3. **Now the light lies** (28 s). Your seat rises and you look down on the hole. Shots bend 1.7 times as hard as light. The glowing trace shows the truth. A rosary circles the hole, and later there may be a second bell.
-4. Choose again, then **you are not alone** (up to 45 s): a seraph, a wheel of eyes and wings that always faces you and fires curved shots back. When it is nearly beaten the wheel breaks, the wings burn, and the bare eye comes close and throws burning feathers. Shoot them down, then the eye.
-5. **Bring it down** and its eye falls in on itself and becomes a second black hole. The two circle each other, faster and faster, and become one. Both bend the light of everything behind them. Press to skip to the end.
+4. Choose again, then **you are not alone** (up to 45 s): a seraph, a wheel of eyes and wings that always faces you and fires curved shots back. When it is nearly beaten the wheel breaks, the wings burn, and the bare eye comes close and throws burning feathers. Shoot them down, for each one that hits you heals it, then the eye.
+5. **Bring it down** and its eye falls in on itself and becomes a second black hole. The two circle each other, faster and faster, and become one. Both bend the light of everything behind them. Rest your hand for a moment and a hint offers to skip.
 
 Targets behave differently. Volatile ones explode and set off their neighbours. Wardens carry a shield that faces you, so curve a shot round the hole into their back or break it with a heavy shot. Comets are quick and valuable. Divers spiral into the hole if you ignore them.
 

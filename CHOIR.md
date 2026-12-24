@@ -24,7 +24,7 @@ Reference pictures, already approved by the owner: `dev/looks/choir/{title,play,
 Screen units: x from -aspect to aspect, y from -1 to 1, up is positive. `hud.X(x)`, `hud.Y(y)` give canvas pixels within the current view, `hud.u` = half the view height in canvas pixels.
 ```js
 // engine (exists)
-views: [{ cam, x, y, w, h, objs, lines?, glass? }]     world: { heat, jet, wave, palette 0..2, planet, nova, eyes, lit = 1, quiet, near, vault = 1, hush 0..1 (the pillars of a quasar thin where words stand before them) }
+views: [{ cam, x, y, w, h, objs, lines?, glass? }]     world: { heat, jet, wave, palette 0..2, planet, eyes, lit = 1, quiet, near, vault = 1, hush 0..1 (the pillars of a quasar thin where words stand before them) }
 fx: { hurt, shock, at, dim, rush, focus, flash, cut 0..1 (the picture breaks along lead lines to black), rays = .1 }
 objs (bell a = how hard it rings, open = cracks; bead; feather dir = its flight; drifter a = which of four windows; boss form 0..1, face, and dir = face x how much wider it is drawn): { type, p, r, c, f 0..1 dying, a, pp, dir?: unit vector (comet, diver: way it travels), open?: number }
   warden a = shield (its wings; 0 = torn away, body still a target)   diver a = how near its fall   perk a = kind/3 for split, blast, echo, lens (0, 1/3, 2/3, 1)   player a = hurt
@@ -46,9 +46,10 @@ Real HTML buttons stay under the drawn windows (transparent, exact same place, v
 - **The cathedral** starts dark. Windows light where kills are seen and stay lit; long chains and a quasar set them blazing. **Act 1** cobalt, ruby and gold, seen from low down. **Act 2** violet and emerald, seen from above. **Act 3** ruby and black, from very low.
 - **Pick.** Two reliquaries of glass, each showing its power without words: split a trefoil of three flames, blast a bursting heart, echo two nested bells, lens a clear eye-shaped crystal.
 - **Focus.** Colour drains to candle-gold and blue shadow, the trace burns brighter, targets keep full colour. **Heat** is a side window filling. **Quasar**: the window blows out, two pillars of white-gold fire, every pane alight.
+- **Warden.** The rose goes dim and grey around it, so its steel-blue wings never read as petals.
 - **Kill.** Its panes fly apart and fall toward the hole. **Shield break**: feathers torn loose. **Diver lost**: its light goes out as it crosses the edge.
 - **Bullet ride.** The shot is a thread of molten gold; the count of degrees in large cut figures.
-- **Boss.** Rises, opens, stares; charging, every eye turns; struck, an eye of its count shuts; shielded, it folds its wings; its wheel always faces the player. **Second form**: the windows go out, the view is drawn to it for a moment, the wheel breaks, the wings burn, the bare eye comes close.
+- **Boss.** Rises, opens, stares; charging, every eye turns; struck, an eye of its count shuts; shielded, its wings close by half and its eyes stay open; its wheel always faces the player. **Second form**: the windows go out, the view is drawn to it for a moment, the wheel breaks, the wings burn, the bare eye comes close.
 - **The collision.** Slain, the eye falls in on itself and a second hole opens. Two holes circle, the glass disc is torn into streams between them, they join in a white ring, and every window lights as the wave passes.
 - **Bell**: gilt bronze, small blue windows, cracks that glow. **Rosary**: red cut jewels on a chain of gilt links that bends with the light.
 - **You are hit.** The picture cracks along lead lines at the edges for a moment, ruby light, then mends.

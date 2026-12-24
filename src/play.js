@@ -345,14 +345,14 @@ export function playWords(hud, S, v, i = 0) {
           c.restore();
         }
       };
-      hud.stamp('shade', hud.X(0), hud.Y(p.combo > 1 ? .77 : .85), .34 * z * u, [-1, -.5, 1, .5], draw);
-      function draw(ctx) {
-        ctx.scale(1, .5);
+      const shade = flatness => ctx => {
+        ctx.scale(1, flatness);
         const gradient = ctx.createRadialGradient(0, 0, 0, 0, 0, 1);
-        for (let j = 0; j <= 8; j++) gradient.addColorStop(j / 8, `rgba(8,4,10,${.45 * (1 - s01(0, 1, j / 8))})`);
+        for (let j = 0; j <= 8; j++) gradient.addColorStop(j / 8, `rgba(8,4,10,${.72 * (1 - s01(0, 1, j / 8))})`);
         ctx.fillStyle = gradient;
         ctx.fillRect(-1, -1, 2, 2);
-      }
+      };
+      hud.stamp('shade', hud.X(0), hud.Y(p.combo > 1 ? .77 : .85), .4 * z * u, [-1, -.5, 1, .5], shade(.5));
       grow(.86, 1 + pop * .12, swell => hud.say(num(S.shown), 0, .8, .084 * z, {
         align: 'center', even: true, swell, extra: .1, color: q ? '#ffe0a0' : BONE, back: .85
       }));
@@ -362,8 +362,8 @@ export function playWords(hud, S, v, i = 0) {
       }
       for (let j = 0; j < p.perks.length; j++) {
         const k = p.perks[j];
-        const y = .87 - j * .092;
         const r = Math.max(13, .036 * u);
+        const y = .87 - j * Math.max(.092, (2.3 * r + 4) / u);
         hud.sign(k, hud.X(a) - .035 * u - r, hud.Y(y), r);
         hud.say(PERKS[k]?.[0] || k, a - .062 - 2 * r / u, y - .024, .031 * z, { align: 'right', color: GOLD });
       }
@@ -371,23 +371,27 @@ export function playWords(hud, S, v, i = 0) {
       const r = mix(.5, 1, e.r);
       const low = SILL - .105;
       const end = g.left < 5 && g.card <= 0;
+      const urgent = g.phase === 'act' && g.left < 10 && g.card <= 0;
       if (q) {
+        hud.stamp('night', hud.X(X('7', .07, -x)), hud.Y(SILL + TALL + .08), .155 * u, [-1, -.8, 1, .8], shade(.8));
         hud.say(Math.ceil(g.quasar), X('7', .07, -x), SILL + TALL + .055, .07, { align: 'center', alpha: l, color: '#fff0c4' });
         hud.say('Quasar', X('Quasar', .038, -x), low, .038, { align: 'center', color: GOLD });
         hud.say('Double score', X('Double score', .031, -x), low - .075, .031, { align: 'center' });
       } else hud.say('Heat', X('Heat', .038, -x), low, .038, { align: 'center', alpha: .95 * l });
       hud.say('Time', X('Time', .038, x), low, .038, { align: 'center', alpha: .95 * r });
       const n = Math.ceil(Math.max(0, g.left));
-      const h = .056 * (end ? 1 + .17 * (6 - Math.max(1, n)) : 1);
+      const growth = end ? 1 + .17 * (6 - Math.max(1, n)) : 1;
+      const h = .056 * (end ? Math.max(1.33, growth) : urgent ? 1.33 : 1);
       const beat = end && !less?.matches ? 1 + .22 * Math.exp(-e.beat * 5) : 1;
       const tx = X(String(n), h * beat, x);
       const ty = SILL + TALL + .055;
+      hud.stamp('night', hud.X(tx), hud.Y(ty + h * .5), .155 * u, [-1, -.8, 1, .8], shade(.8));
       c.save();
       c.translate(hud.X(tx), hud.Y(ty));
       c.scale(beat, beat);
       write(c, n, 0, 0, Math.max(LEAST, h * u), {
-        align: 'center', extra: .1, even: true, swell: beat, alpha: end ? 1 : r,
-        color: end || (g.boss && g.left < 10) ? '#ffcf7a' : BONE
+        align: 'center', extra: .1, even: true, swell: beat, alpha: end ? 1 : urgent ? Math.max(.85, r) : r,
+        color: end || (g.boss && g.left < 10) ? '#ffcf7a' : BONE, back: .85
       });
       c.restore();
       if (g.boss) {

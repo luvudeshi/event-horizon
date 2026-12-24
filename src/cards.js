@@ -134,7 +134,7 @@ export const TONE = {
 const GLASS = [
   [[1.15, .74, .26], [.12, .3, 1.5]],
   [[.2, 1.05, .5], [.62, .22, 1.5]],
-  [[1.3, .07, .06], [1.2, .5, .12]],
+  [[1.6, .2, .12], [1.35, .6, .16]],
   [[1.15, .74, .26], [.12, .3, 1.5]],
   [[1.25, .72, .2], [1.2, 1, .6]],
   [[.2, .42, 1.5], [.7, .85, 1.5]]
@@ -248,12 +248,14 @@ export class Cards {
   }
 
   span(asp, o) {
-    return asp * 2 - (this.base(asp, o) > .4 ? .1 : this.side);
+    const side = this.base(asp, o) > .4 ? asp < .7 ? .34 : .1 : this.side;
+    return asp * 2 - side;
   }
 
   size(asp) {
     const W = glassy(this.leaf.name).width;
-    return Math.min(this.leaf.small ? .105 : .15, Math.min(asp * 1.72, asp * 2 - this.side * .72, 2.6) / W);
+    const width = this.base(asp) > .4 ? asp * 2 - .14 : Math.min(asp * 1.72, asp * 2 - this.side * .72);
+    return Math.min(this.leaf.small ? .105 : .15, Math.min(width, 2.6) / W);
   }
 
   width(s) {
@@ -385,7 +387,7 @@ export class Cards {
       return [(-W / 2 + X * W * k) * h + (x < 0 ? x * h : 0) + (x > W ? (x - W) * h : 0), y0 + (y - .6) * h * k + .6 * h];
     };
     const gleam = t / OPEN * 1.5 - .25;
-    if (y0 > 0) {
+    if (y0 > 0 || a.tint === 2) {
       for (const e of [.9, .62, .4, .22]) {
         for (const p of P.panes) G.pane(spread(p, e), place, LEAD, vis * .24, { flat: true });
       }
@@ -409,8 +411,9 @@ export class Cards {
       const h = a.small ? .038 : .036;
       let y = this.base(asp) - .125;
       if (a.sub) {
-        for (const line of fold(a.sub, h, Math.min(asp * 1.8, this.span(asp, a), 2.5))) {
-          hud.say(line, 0, y, h, { align: 'center', alpha: k, back: this.base(asp) > 0 ? .85 : .55 });
+        const lines = fold(a.sub, h, Math.min(asp * 1.8, this.span(asp, a), 2.5));
+        for (const line of lines) {
+          hud.say(line, 0, y, h, { align: 'center', alpha: k, back: this.base(asp) > 0 || a.tint === 2 ? .85 : .55 });
           y -= .08;
         }
       }

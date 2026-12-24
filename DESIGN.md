@@ -21,7 +21,7 @@ facing the player: normal shots from the front are blocked, shots arriving from 
 `comet` white gold, fast, worth a lot, refills focus. `diver` violet, spirals into the hole over about 7 s; losing it costs the combo.
 **Set pieces.** `bell`: three hits; each sends out a ring (3.6, 4.6, 6.4 wide) that shatters small targets; the third breaks it. One near the end of act 1, perhaps one late in act 2. `bead`: six on one orbit, a rosary, early in act 2; all six give 1500 times the multiplier. At their first meeting one line on screen says what to do.
 **Boss** `boss` crimson eye, 8 hp. Phase 0: charges and fires curved shots at the player, hitting it interrupts. Phase 1 (hp <= 5): shielded like a warden and summons adds.
-Phase 2 (hp <= 2) is a **second form** (`form` 1) with a fresh row of 6 eyes: it swings to the near side of the hole and throws volleys of 3, then 4 burning feathers, slow enough to shoot down. Hits do not stop it charging. It cannot be hurt while the act's card stands, nor for the first 2.1 s of the second form.
+Phase 2 (hp <= 2) is a **second form** (`form` 1) with a fresh row of 5 eyes: it swings to the near side of the hole and throws volleys of 3, then 4 burning feathers, slow enough to shoot down. Each feather shot down is worth 120 before the multiplier, burns every other feather within 3 units and takes .35 off the eye's charge; each one that strikes gives the eye a point back. Hits on the eye do not stop it charging. It cannot be hurt while the act's card stands, nor for the first 2.1 s of the second form; a target carries `from`, the seconds until it can be hurt, so the aim line and the aim help never promise a wasted shot. Such a shot emits `block` with `early: true`.
 
 **Power-ups** (`perk` targets left and right of the hole during a pick, up to 6 s, then a random one is taken): `split` three-way shot, `blast` every kill explodes, `echo` each shot repeats
 0.18 s later, `lens` longer trace and stronger aim assist.
@@ -63,11 +63,11 @@ r.draw(views, T, fx, world)
 views: [{ cam, x, y, w, h, objs, lines?, glass?, fx? }]   // fractions of the window, y from the top; cam from physics.camera or cine; fx here overrides the shared one for this view
 objs: from scene.objects(g, viewer, skip): { type, p, r, c, f 0..1 dying, a, open, pp, dir? }, up to 12; meaning per kind in CHOIR.md
 types: 'drifter','volatile','warden','comet','diver','boss','perk','player','bolt','bell','bead','feather'
-world: { heat 0..1, jet 0..1, wave (seconds since last kill), palette 0..2 (per act, any fraction), nova 1 down to 0, eyes 0..1, lit = 1, quiet 0..1 (1 in every fight), vault = 1, hush 0..1 (thins the jets behind words), bars 0..1 (share of the picture under each black bar of a ride: nothing is traced there),
+world: { heat 0..1, jet 0..1, wave (seconds since last kill), palette 0..2 (per act, any fraction), eyes 0..1, lit = 1, quiet 0..1 (1 in every fight), vault = 1, hush 0..1 (thins the jets behind words), bars 0..1 (share of the picture under each black bar of a ride: nothing is traced there),
   choir 0..1 (windows that burn; missing = almost none), spark null | { d: unit direction as seen from the seat, k 1 -> 0 } (the newest windows light up there), blaze 0..1 (all of them flare, with coloured beams),
   big = 1 (mass of the hole), waves [{ r, k }] (up to 2 rings running out; they bend and light the windows; from k .3 on with a white front),
   twin null | { p, m, a 0..1 } (a second hole; drawn by its own program, without figures),
-  detail .5..1 (share of the internal resolution; .6 on the last ride, .8 on the others and with feathers in the air, .85 with the boss and in a quasar, .9 in a long chain and the collision, .95 on the title and end screens; five sizes are kept, and ready() in main.js draws each once during the title) }
+  detail .5..1 (share of the internal resolution; .6 on the last ride, .8 on the others and with feathers in the air, .85 with the boss or in a quasar, .8 with both, .9 in a long chain and the collision, .95 on the title and end screens; six sizes are kept, and ready() in main.js draws each once during the title) }
 fx: { hurt, shock 0..1, at:[x,y] (centre of the ripple, whole picture 0..1, y up), from?:[x,y] (where rays start; the hole if absent), rays, dim, rush 0..1, focus 0..1, flash 0..1, cut 0..1 }
 ```
 The camera can be anywhere outside r = 1.15 (bullet cam), and `cam.focal` changes.
@@ -81,7 +81,7 @@ L.path(pts, [r,g,b], { width (px at 1080p), alpha, fade (1 fades towards the end
 L.dot(p, [r,g,b], size, alpha)      L.streak(p, q, [r,g,b], width, alpha)
 L.end()                             // upload
 L.draw(handle)                      // called by Renderer with the HDR target and viewport bound, additive blend
-projectFast(cam, x, y, z, out) -> bool   // allocation-free inverse-lens projection, same result as physics.projec
+projectFast(cam, x, y, z, out) -> bool   // allocation-free inverse-lens projection, same result as physics.project
 ```
 All points go through the inverse lens; polylines break where the image jumps sides.
 ### src/particles.js
@@ -108,3 +108,7 @@ The title's cathedral is a third lit, half once there is a score today, and almo
 
 While the title stands, `ready()` does one slow first-time job a frame. `globalThis.EH` is for checks.
 Crowd screen (src/crowd.js): main posts `{ k: 'state', ... }` (with lit, fall, rings, bell and the boss's form) every second frame and `{ k: 'paths' }` at the end; the crowd sends `{ k: 'hello' }` when it opens late.
+
+**The way past the collision.** Presses do nothing until the hands have rested: from 2 s into the fall, and .8 s after the last press, `Click to skip` (or `Tap to skip`) appears, and only then a press jumps to the merge (`S.rest`, `S.skip`, `offer()` in main.js). Escape goes to the merge first and to the end screen the second time (`hasten()`); it never throws a won run away. The win is stored as `event-horizon:<day>:won` at the moment the seraph dies.
+
+`Fall.eye(f)` says where the dying eye is while it slides to the place where the second hole opens, 1.2 rad beside the first one.
