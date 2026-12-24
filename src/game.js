@@ -1193,7 +1193,7 @@ export class Game {
     if (!indirect) this.hitStop(b.heavy || label !== '' ? .08 : .05);
     if (o.first) {
       this.first = null;
-      this.gap = 9;
+      this.gap = -.6;
       this.glow(5);
       this.emit('first', { at });
     }

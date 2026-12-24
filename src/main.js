@@ -279,7 +279,7 @@ function say(text, o = {}, i = 0) {
     return;
   }
   const d = S.mode === 'duel' ? decks[i] : decks[0], low = d.low ?? d.base(S.g.players[0].aspect);
-  d.call(text, { ...o, low: room(d, text, .1, [low > 0 ? -.6 : low, S.g.players[0].aspect < .7 ? .46 : .36], o.life || 1.25, S.mode === 'duel' ? i : 0) });
+  d.call(text, { ...o, low: o.low ?? room(d, text, .1, [low > 0 ? -.6 : low, S.g.players[0].aspect < .7 ? .46 : .36], o.life || 1.25, S.mode === 'duel' ? i : 0) });
 }
 
 function shake(k) { S.shake = Math.max(S.shake, k); }
@@ -315,7 +315,7 @@ function apply(e) {
       }
       break;
     case 'go':
-      if (e.early) S.linger = 1.1;
+      if (e.early) S.linger = .8;
       else if (S.phase === 'play' && !duel && S.g.act === 2 && !calm()) S.linger = 1.3;
       else for (const d of decks) d.clear();
       if (!duel) cards.next = S.g.act === 2 && S.g.players[0].aspect >= .7 ? -.52 : null;
@@ -405,7 +405,7 @@ function apply(e) {
       break;
     case 'dive':
       shake(.5);
-      say('Shoot round the hole', { tone: 'ruby', life: e.n > 1 ? 1.9 : 3, keep: true, bold: true });
+      say('Shoot round the hole', { tone: 'ruby', life: e.n > 1 ? 1.9 : 3, keep: true, bold: true, low: S.g.players[0].aspect >= .7 ? -.64 : undefined });
       S.keepCall = S.t + 2;
       break;
     case 'lunge':

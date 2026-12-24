@@ -13,6 +13,8 @@ breaks shields and does 2 damage to the boss. Focus is a meter (about 1.8 s when
 
 **Acts.** 1 *Shoot what you see* (15 s, bend 1). Pick a power-up by shooting it. 2 *Now the light lies* (28 s, bend 1.7). Pick again.
 3 *You are not alone* (boss, up to 45 s, bend 1.7). If the boss dies, two black holes meet (6.6 s, below), then the end.
+The opening rose is a large emerald target; breaking it emits `first`, and an early press to leave its card emits `go { early: true }`.
+The cold third act is ash, moonlit silver and black glass until the second form sets it alight; its world fields are `cold`, `fire`, `run` and `still`.
 The seat stands at height .17 rad in act 1, rises to .52 in act 2 and sinks to .10 in act 3, during the act's card. `g.liftAt(i, t)` gives it at any time; shots, traces and targets all use it.
 **The cathedral.** `g.lit` 0..1 is how much of it burns. Every hit raises it; it never falls in a run.
 
@@ -21,6 +23,7 @@ facing the player: normal shots from the front are blocked, shots arriving from 
 `comet` white gold, fast, worth a lot, refills focus. `diver` violet, spirals into the hole over about 7 s; losing it costs the combo.
 **Set pieces.** `bell`: three hits; each sends out a ring (3.6, 4.6, 6.4 wide) that shatters small targets; the third breaks it. One near the end of act 1, perhaps one late in act 2. `bead`: six on one orbit, a rosary, early in act 2; all six give 1500 times the multiplier. At their first meeting one line on screen says what to do.
 **Boss** `boss` crimson eye, 8 hp. Phase 0: charges and fires curved shots at the player, hitting it interrupts. Phase 1 (hp <= 5): shielded like a warden and summons adds.
+In phase 0 it may dive; `boss.dive`, `dives` and `calm` track that ride, `dive` and `lunge` mark its events, and `bossHides()` marks when it is hidden. Hitting it there earns the `ROUND` label.
 Phase 2 (hp <= 2) is a **second form** (`form` 1) with a fresh row of 5 eyes: it swings to the near side of the hole and throws volleys of 3, then 4 burning feathers, slow enough to shoot down. Each feather shot down is worth 120 before the multiplier, burns every other feather within 3 units and takes .35 off the eye's charge; each one that strikes gives the eye a point back. Hits on the eye do not stop it charging. It cannot be hurt while the act's card stands, nor for the first 2.1 s of the second form; a target carries `from`, the seconds until it can be hurt, so the aim line and the aim help never promise a wasted shot. Such a shot emits `block` with `early: true`.
 
 **Power-ups** (`perk` targets left and right of the hole during a pick, up to 6 s, then a random one is taken): `split` three-way shot, `blast` every kill explodes, `echo` each shot repeats

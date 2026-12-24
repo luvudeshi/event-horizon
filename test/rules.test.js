@@ -21,8 +21,31 @@ test('the first rose is hit from an unmoved aim throughout the opening', () => {
     for (let i = 0; i < 20 && !types(ev, 'first').length; i++) ev.push(...advance(g, .1));
     assert.equal(types(ev, 'first').length, 1, `seed ${seed} hits the rose`);
     assert.ok(types(ev, 'hit').some(e => e.kind === 'drifter'));
-    ev.push(...advance(g, .5));
-    assert.ok(g.things.some(o => o.type === 'drifter' && !o.first && o.flash === 0), 'the next wave follows promptly');
+  }
+});
+
+test('the first wave follows an early or later rose hit by .7 to 1.2 seconds', () => {
+  for (const fireAt of [.6, 2.4]) {
+    const g = new Game({ seed: 1 });
+    while (g.t < fireAt) g.step(1 / 120);
+    g.drain();
+    assert.ok(g.press(0));
+    const press = g.drain();
+    assert.equal(types(press, 'go').some(e => e.early), fireAt < 1.6);
+    g.release(0);
+    let hitAt = null;
+    for (let i = 0; i < 1200 && hitAt === null; i++) {
+      g.step(1 / 120);
+      if (types(g.drain(), 'first').length) hitAt = g.t;
+    }
+    assert.ok(hitAt !== null, `the rose is hit after a ${fireAt} s press`);
+    for (let i = 0; i < 180 && !g.things.some(o => o.type === 'drifter' && !o.first && o.flash === 0); i++) {
+      g.step(1 / 120);
+      g.drain();
+    }
+    const delay = g.t - hitAt;
+    assert.ok(g.things.some(o => o.type === 'drifter' && !o.first && o.flash === 0));
+    assert.ok(delay >= .7 && delay <= 1.2, `the next wave follows ${delay.toFixed(2)} s after the rose`);
   }
 });
 
