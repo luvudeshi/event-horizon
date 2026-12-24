@@ -597,7 +597,7 @@ export class Sound {
     if (this.bus.choir) {
       const choir = S === 'seraph' || S === 'fall' ? 1 : num(this.m.choir);
       const wide = choir ** 2 * (3 - 2 * choir);
-      this.to('choir', this.bus.choir.gain, .45 + .55 * choir, .3);
+      this.to('choir', this.bus.choir.gain, .85 + .15 * choir, .3);
       for (const [i, a, b] of [[1, 330, 720], [2, 780, 1180], [3, 2350, 2800]]) this.to(`vowel${i}`, this.vowel[i].frequency, a + (b - a) * wide, .4);
     }
     this.to('warp', this.warp.offset, s > .5 ? -1200 : 0, .11);
