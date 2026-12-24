@@ -338,7 +338,7 @@ function apply(e) {
       k.shell(e.at, [1, .95, .85], e.kind === 'bolt' ? 14 : big ? 46 : 26);
       shake(big ? .75 : .42);
       ripple(big ? .9 : .5, e.at, i);
-      if (e.label && e.label !== 'CURVED' && !S.cine) say(e.label === 'CHAIN' ? 'Chain of ' + e.chain : LABEL[e.label] || e.label, { sub: e.bend >= 20 ? Math.round(e.bend) + '° of bend' : '' }, i);
+      if (e.label && e.label !== 'CURVED' && !(e.label === 'CHAIN' && e.chain < 2) && !S.cine) say(e.label === 'CHAIN' ? 'Chain of ' + e.chain : LABEL[e.label] || e.label, { sub: e.bend >= 20 ? Math.round(e.bend) + '° of bend' : '' }, i);
       break;
     }
     case 'blast':
