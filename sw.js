@@ -1,4 +1,4 @@
-const CACHE = 'event-horizon-8';
+const CACHE = 'event-horizon-9';
 const FILES = [
   './',
   'index.html',

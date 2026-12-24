@@ -1,7 +1,7 @@
 // The end of a won run, directed like a film.
 import { mix, mix3, s01, soft, look } from './cards.js';
 import { clamp, add } from './physics.js';
-import { HOUR, MASS, orbit } from './twin.js';
+import { HOUR, MASS, orbit, turn } from './twin.js';
 
 export const OPEN = HOUR.open;
 export const GO = HOUR.go;
@@ -12,8 +12,9 @@ const polar = (ang, lift, R) => [Math.cos(ang) * Math.cos(lift) * R, Math.sin(li
 
 export class Fall {
   // Save the death point and second hole's orbit direction.
-  constructor(at, cam, still = false, a0 = 0) {
+  constructor(at, cam, still = false, a0 = 0, roll = null) {
     this.still = still;
+    this.roll = roll;
     this.at = at.slice();
     this.a0 = a0;
     const from = Math.atan2(at[2], at[0]) - a0;
@@ -27,13 +28,14 @@ export class Fall {
     if (this.still) return this.at.slice();
     const k = soft(.08, OPEN, f), r0 = Math.hypot(this.at[0], this.at[2]);
     const r = mix(r0, this.sep, k), a = this.a0 + this.from * (1 - k);
-    return [Math.cos(a) * r, mix(this.at[1], this.y0, k), Math.sin(a) * r];
+    const p = [Math.cos(a) * r, mix(this.at[1], this.y0, k), Math.sin(a) * r];
+    return this.roll ? turn(p, this.roll, k) : p;
   }
 
   // Describe the opening second hole at film time f.
   twin(f) {
     if (f < OPEN || f >= MERGE) return null;
-    const twin = orbit(f, this.a0, this.still, { p: [0, 0, 0], m: MASS, a: 1 });
+    const twin = orbit(f, this.a0, this.still, { p: [0, 0, 0], m: MASS, a: 1 }, this.roll);
     if (this.still) twin.a = 1;
     return twin;
   }

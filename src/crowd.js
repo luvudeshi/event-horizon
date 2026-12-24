@@ -131,7 +131,9 @@ function rehearse(dt) {
 }
 
 function ray(p, bend, twin = null) {
-  const c = camera(p.ang, p.lift, p.mx, p.my, p.aspect), b = { p: [...c.E], v: mul(aimDir(c, p.mx, p.my), SPEED) }, out = [[...b.p]];
+  const c = camera(p.ang, p.lift, p.mx, p.my, p.aspect);
+  c.focal *= p.zoom || 1;
+  const b = { p: [...c.E], v: mul(aimDir(c, p.mx, p.my), SPEED) }, out = [[...b.p]];
   const two = twin ? { p: twin.p, m: twin.m * (twin.a ?? 1) } : null;
   for (let n = 1; n <= 419; n++) {
     const r = stepBolt(b, bend, undefined, two);
@@ -233,7 +235,9 @@ function apart(cam, o, asp, any) {
 }
 
 function seat(p, i, cam) {
-  const c = camera(p.ang, p.lift, p.mx, p.my, p.aspect), d = aimDir(c, p.mx, p.my), e = add(p.E, d, 1.2), q = [0, 0], q2 = [0, 0];
+  const c = camera(p.ang, p.lift, p.mx, p.my, p.aspect);
+  c.focal *= p.zoom || 1;
+  const d = aimDir(c, p.mx, p.my), e = add(p.E, d, 1.2), q = [0, 0], q2 = [0, 0];
   if (!projectFast(cam, p.E[0], p.E[1], p.E[2], q) || !projectFast(cam, e[0], e[1], e[2], q2)) return;
   const x = q2[0] - q[0], y = q2[1] - q[1], l = Math.hypot(x, y) || 1, a = x / l, b = y / l, s = .085, C = i ? [.12, .4, 2.6] : [2.2, 1.05, .2];
   lines.push(q[0], q[1], q[0], q[1], .055, .055, 0, 0, [0, 0, 0], 0, .8, .8, 0, 1);

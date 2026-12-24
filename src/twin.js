@@ -6,8 +6,18 @@ const clamp01 = x => clamp(x, 0, 1);
 const s01 = (a, b, t) => { const x = clamp01((t - a) / (b - a)); return x * x * (3 - 2 * x); };
 const D = HOUR.merge - HOUR.open;
 
-export function orbit(f, a0, still = false, out = { p: [0, 0, 0], m: MASS, a: 1 }) {
-  const x = Math.max(0, f - HOUR.open), a = .22 + .78 * s01(0, 1.1, x);
+// Rotate the orbit in place so the two holes fit a tall view.
+export function turn(p, { n, k }, share = 1) {
+  const angle = k * share, c = Math.cos(angle), s = Math.sin(angle), d = 1 - c;
+  const x = p[0], y = p[1], z = p[2], nx = n[0], ny = n[1], nz = n[2];
+  p[0] = x * c + (ny * z - nz * y) * s + nx * (nx * x + ny * y + nz * z) * d;
+  p[1] = y * c + (nz * x - nx * z) * s + ny * (nx * x + ny * y + nz * z) * d;
+  p[2] = z * c + (nx * y - ny * x) * s + nz * (nx * x + ny * y + nz * z) * d;
+  return p;
+}
+
+export function orbit(f, a0, still = false, out = { p: [0, 0, 0], m: MASS, a: 1 }, roll = null) {
+  const x = Math.max(0, f - HOUR.open), a = .04 + .96 * s01(0, 1.1, x);
   let radius, angle, height;
   if (still) {
     radius = 6.6;
@@ -24,6 +34,7 @@ export function orbit(f, a0, still = false, out = { p: [0, 0, 0], m: MASS, a: 1 
   out.p[2] = Math.sin(angle) * radius;
   out.m = MASS;
   out.a = a;
+  if (roll) turn(out.p, roll, 1);
   return out;
 }
 

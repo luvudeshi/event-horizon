@@ -1,4 +1,4 @@
-import test from 'node:test'; import assert from 'node:assert/strict'; import { stage, advance, aimAt, types } from './helpers.js'; import { add, aimDir, camera, contact, dot, len, mouseFor, mul, nrm, project, solveRound, sub, SPEED, STEP } from '../src/physics.js'; import { Bot, Game } from '../src/game.js';
+import test from 'node:test'; import assert from 'node:assert/strict'; import { stage, advance, aimAt, types } from './helpers.js'; import { add, camera, contact, dot, len, mouseFor, mul, nrm, project, solveRound, sub, SPEED, STEP } from '../src/physics.js'; import { Bot, Game } from '../src/game.js';
 const arena = (seed = 1) => { const g = stage(1, seed); g.act = 1; g.nextAct(); g.things = []; advance(g, 2.8); g.things = []; g.drain(); return g; };
 /** Drop a bolt right onto the boss, from the front or the back. */
 const wound = (g, heavy = false, back = false) => { const q = g.bossAt(), e = g.posOf(0), d = sub(q, e).map(x => x / len(sub(q, e)) * (back ? -1 : 1)); g.boss.safe = 0; g.shoot(q.map((x, i) => x - d[i] * .5), d, 0, heavy, { live: 0 }); return advance(g, .1); };
@@ -14,8 +14,9 @@ test('phases: hits interrupt, shield at 5, volleys at 2, supernova at 0', () => 
 });
 /** The second form, just begun. */
 const second = seed => { const g = arena(seed); g.boss.hp = 3; g.boss.phase = 1; wound(g); return g; };
-const startDive = (seed = 1) => {
+const startDive = (seed = 1, turn = 0) => {
   const g = arena(seed), B = g.boss;
+  g.players[0].ang += turn;
   B.form = 0; B.phase = 0; B.dive = null; B.dives = 0; B.calm = 6.999;
   B.charge = 0; B.volley = 0; B.next = 0; B.safe = 0; B.guard = 0; B.shield = 0;
   g.bolts = [];
@@ -25,6 +26,7 @@ const startDive = (seed = 1) => {
   return g;
 };
 const hiddenDive = (seed = 1) => { const g = startDive(seed); advance(g, 2); return g; };
+const diveAt = (t, seed = 1, turn = 0) => { const g = startDive(seed, turn); advance(g, t - g.boss.dive.t); return g; };
 const bossShot = (g, heavy = false) => ({ owner: 0, heavy, vol: { live: 1, hit: false, free: false, boss: false }, bent: 0, path: [], sim: { p: g.bossAt() } });
 
 test('the first-form dive starts on its own about seven seconds in and never exceeds two', () => {
@@ -42,65 +44,89 @@ test('the first-form dive starts on its own about seven seconds in and never exc
   assert.ok(dives[0].at.every(Number.isFinite));
 });
 
-test('the dive hides behind the hole; eight round shots hit but a straight shot does not', () => {
-  const straight = hiddenDive(21), B = straight.boss, from = straight.posOf(0), hp = B.hp;
-  assert.ok(straight.bossHides());
-  const eye = straight.targets(0).find(T => T.kind === 'boss');
-  assert.equal(eye.ease, 2);
-  assert.deepEqual(eye.at(0), straight.bossAt(), 'the target position stays true');
+test('the hidden entry is a round target with no easing radius', () => {
+  const g = hiddenDive(21), eye = g.targets(0).find(T => T.kind === 'boss');
+  assert.ok(g.bossHides());
+  assert.equal(eye.round, true);
+  assert.equal('ease' in eye, false);
+  assert.deepEqual(eye.at(0), g.bossAt(), 'the target position stays true');
   assert.ok(Math.abs(len(sub(eye.aim(0), eye.at(0))) - 1.6) < 1e-8, 'the Bot-only aim point sits beside the eye');
-  const n = nrm(mul(from, -1));
-  assert.ok(Math.acos(dot(nrm(straight.bossAt()), n)) < .15, 'seraph sits behind the hole');
-  straight.shoot(from, n, 0, false, { live: 0 });
-  advance(straight, 1.2);
-  assert.equal(B.hp, hp, 'the straight shot falls into the hole');
+});
 
-  for (let i = 0; i < 8; i++) {
-    const g = hiddenDive(30 + i), b = g.boss, start = g.posOf(0);
-    const target = u => g.bossAt(g.t + u), s = solveRound(start, g.rules.bend, target, i * Math.PI / 4);
-    const a = Math.acos(Math.max(-1, Math.min(1, dot(nrm(s.dir), nrm(mul(start, -1))))));
-    assert.ok(s.dist < .3, `round direction ${i} reaches the hidden boss`);
-    assert.ok(a >= .33 && a <= .47, `round direction ${i} launches at ${a}`);
-    g.aim(0, ...mouseFor(g.angAt(0, g.t), g.liftAt(0), g.players[0].aspect, s.dir));
-    assert.ok(g.trace(0).lock, 'trace shows the bent shot');
-    const before = b.hp;
-    g.shoot(start, s.dir, 0, false, { live: 0 });
-    const ev = advance(g, 1.3);
-    assert.equal(b.hp, before - 2);
+test('the assisted trace lands from every lit mouse position throughout the hidden interval', () => {
+  for (const t of [1, 2, 3, 4, 4.5, 4.85]) {
+    const g = diveAt(t, 22), lit = [];
+    assert.ok(g.bossHides(), `dive time ${t} is hidden`);
+    assert.ok(g.targets(0).every(T => T.kind === 'boss'), 'nothing else is a target');
+    const target = g.targets(0).find(T => T.kind === 'boss'), from = g.posOf(0);
+    const aimed = solveRound(from, g.rules.bend, target.at, 0).dir;
+    const [cx, cy] = mouseFor(g.angAt(0, g.t), g.liftAt(0, g.t), g.players[0].aspect, aimed);
+    for (let i = 0; i < 60; i++) {
+      const mx = cx - .12 + (i % 12) * .24 / 11, my = cy - .12 + Math.floor(i / 12) * .24 / 4;
+      g.aim(0, mx, my);
+      if (g.trace(0).lock) lit.push([mx, my]);
+    }
+    assert.ok(lit.length >= 10, `dive time ${t} has ${lit.length}/60 lit positions`);
+    for (const [mx, my] of lit) {
+      const shot = diveAt(t, 22), B = shot.boss, hp = B.hp;
+      shot.aim(0, mx, my);
+      assert.ok(shot.trace(0).lock, `dive time ${t}, mouse ${mx},${my} stays lit`);
+      assert.ok(shot.press(0));
+      shot.release(0);
+      const ev = advance(shot, 1.4);
+      assert.equal(B.hp, hp - 2, `dive time ${t}, mouse ${mx},${my} hits the seraph`);
+      assert.equal(types(ev, 'hit')[0]?.label, 'ROUND');
+      assert.equal(types(ev, 'hurt').length, 0);
+      assert.equal(types(ev, 'lunge').length, 0);
+    }
+  }
+});
+
+test('round assist turns three near-hole angles in eight directions and leaves a straight shot alone', () => {
+  for (let i = 0; i < 8; i++) for (const a of [.24, .28, .32]) {
+    const g = diveAt(2, 30 + i, i * Math.PI / 4), T = g.targets(0).find(q => q.kind === 'boss'), from = g.posOf(0);
+    const solution = solveRound(from, g.rules.bend, T.at, i * Math.PI / 4), n = nrm(mul(from, -1));
+    const e = nrm(add(solution.dir, n, -dot(solution.dir, n))), raw = nrm(add(mul(n, Math.cos(a)), e, Math.sin(a)));
+    const aimed = g.assist(0, from, raw, false);
+    assert.notDeepEqual(aimed, raw, `angle ${a}, direction ${i} is turned`);
+    assert.ok(contact(from, aimed, g.rules.bend, T.at, T.rad * .95), `angle ${a}, direction ${i} meets the boss`);
+    const b = g.shoot(from, aimed, 0, false, { live: 0 }), hp = g.boss.hp, ev = advance(g, 1.4);
+    assert.equal(g.boss.hp, hp - 2);
+    assert.equal(b.due, true);
     assert.equal(types(ev, 'hit')[0]?.label, 'ROUND');
-    assert.equal(types(ev, 'cine').length, 1);
     assert.equal(types(ev, 'hurt').length, 0);
-    assert.equal(b.dive, null);
-    assert.equal(g.players[0].focus, 1);
   }
+  const g = diveAt(2, 88), T = g.targets(0).find(q => q.kind === 'boss'), from = g.posOf(0), n = nrm(mul(from, -1));
+  const { s } = g.seat(g.t), raw = nrm(add(mul(n, Math.cos(.1)), s, Math.sin(.1)));
+  assert.equal(g.round(from, raw, g.rules.bend, T, 0), null);
+  assert.deepEqual(g.assist(0, from, raw, false), raw, 'a shot under .15 radians is not redirected');
 });
 
-test('hidden-boss trace lock matches true boss contact for 40 mouse positions', () => {
-  const g = hiddenDive(22), start = g.posOf(0), t0 = g.t, N = Math.round(g.rules.trace * 420 * 1.35);
-  for (let i = 0; i < 40; i++) {
-    const mx = (i % 8) / 3.5 - 1, my = Math.floor(i / 8) / 2 - 1;
-    g.aim(0, mx, my);
-    const trace = g.trace(0), cam = g.cam(0), dir = aimDir(cam, mx, my);
-    const hit = contact(start, dir, g.rules.bend, u => g.bossAt(t0 + u), g.bossRad(), (N + 1) * STEP);
-    assert.equal(trace.lock, !!hit, `mouse position ${i} agrees with the raw boss contact`);
-  }
+test('a shot that will miss does not hold the lunge', () => {
+  const g = diveAt(4.88, 89), from = g.posOf(0), n = nrm(mul(from, -1));
+  const b = g.shoot(from, n, 0, false, { live: 0 });
+  assert.equal(b.due, false);
+  const ev = advance(g, .04);
+  assert.ok(types(ev, 'lunge').length, 'the lunge starts while the miss is still in flight');
 });
 
-test('hidden-boss assist tries its ordered ease offsets after a raw miss', () => {
-  const g = hiddenDive(23), from = g.posOf(0), target = g.targets(0).find(T => T.kind === 'boss');
-  const base = solveRound(from, g.rules.bend, target.at, 0).dir, hole = nrm(mul(from, -1));
-  let found = false;
-  for (let x = -.08; x <= .08 && !found; x += .0005) {
-    const raw = nrm(add(base, nrm(add(base, hole, -dot(base, hole))), x));
-    if (contact(from, raw, g.rules.bend, target.at, target.rad * .92)) continue;
-    const e = nrm(add(raw, hole, -dot(raw, hole)));
-    const candidates = [1, -1, 2, -2].map(k => nrm(add(raw, e, k * g.rules.assist * target.ease * .5)));
-    const expected = candidates.find(dir => contact(from, dir, g.rules.bend, target.at, target.rad * .95));
-    if (!expected) continue;
-    assert.deepEqual(g.assist(0, from, raw, false), expected);
-    found = true;
+test('twenty Bot fights never dive through a boss bolt or leave a target in the dive path', () => {
+  let dives = 0;
+  for (let seed = 1; seed <= 20; seed++) {
+    const g = arena(seed), bot = new Bot(0, 100 + seed, .25);
+    for (let i = 0; i < 12000 && !g.over; i++) {
+      bot.step(g, STEP);
+      g.step(STEP);
+      const ev = g.drain();
+      if (types(ev, 'dive').length) {
+        dives += types(ev, 'dive').length;
+        assert.equal(g.bolts.some(b => b.owner === 'boss' && !b.dead), false, `seed ${seed} starts clear of boss bolts`);
+        assert.equal(g.live().some(o => g.inWay(o)), false, `seed ${seed} starts with a clear path`);
+      }
+      if (g.bossHides()) assert.equal(g.live().some(o => o.type === 'comet'), false, `seed ${seed} has no comet during the hide`);
+    }
   }
-  assert.ok(found, 'the sweep finds a raw miss recovered by one of the four offsets');
+  assert.ok(dives > 0, 'Bot fights exercised the first-form dive');
 });
 
 test('a fold hit leaves the dive running, a lunge hit ends it; unattended dives strike once', () => {
@@ -197,7 +223,7 @@ test('dive and lunge movement consume no game RNG draws', () => {
 
 test('the bot delays preference for the hidden seraph and never charges a heavy shot at it', () => {
   const at = () => [0, 0, 7], g = {
-    mode: 'solo', t: 0, fall: null, rules: { bend: 0 }, players: [{ focus: 1, aspect: 1.7 }],
+    mode: 'solo', t: 0, fall: null, rules: { bend: 0 }, players: [{ focus: 1, aspect: 1.7 }], zoom: () => 1,
     boss: { form: 0, shield: 0, charge: 0, dive: { t: 1 } },
     posOf: () => [0, 0, 13], angAt: () => 0, liftAt: () => 0,
     bossHides() { return this.boss.dive.t > .77 && this.boss.dive.t < 4.9; },

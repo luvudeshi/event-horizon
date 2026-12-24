@@ -1,4 +1,4 @@
-import { aimDir, clamp, len, sub } from './physics.js';
+import { add, aimDir, clamp, len, mul, sub } from './physics.js';
 import { projectFast } from './lines.js';
 import { INK, BONE, GILT, LEAD, LEAST } from './hud.js';
 import { write, measure } from './font.js';
@@ -118,6 +118,7 @@ export function playGlass(G, S, v, i = 0) {
   const last = g.left < 5 && g.card <= 0 && !g.over;
   const beat = !last ? 0 : (less?.matches ? .5 : Math.exp(-e.beat * 3.2));
   const brim = s01(.8, 1, e.heat);
+  if (g.fall >= 1 && v.cam.aspect < .7) return;
   if (g.fall >= 1 || g.quasar > 0) {
     const dance = g.fall >= 1;
     const boom = Math.exp(-e.blown * 3);
@@ -310,6 +311,14 @@ export function playWords(hud, S, v, i = 0) {
       if (!g.boss || g.boss.hp <= 0) return;
       const k = g.boss.charge;
       if (g.boss.dive) {
+        if (g.bossHides()) {
+          const { n, s, u: up } = g.seat(g.t), way = add(mul(s, .88 * g.boss.dive.dir), up, .47);
+          const direction = add(mul(n, Math.cos(.3)), way, Math.sin(.3));
+          c.save();
+          c.globalAlpha *= s01(.77, 1.3, g.boss.dive.t);
+          mark(hud.dir(direction), 30, INK.gold, 'Here', '', { room });
+          c.restore();
+        }
         if (g.boss.dive.t >= 4.9) mark(find(g.bossAt()), 88, INK.boss, 'Shoot it', '', { room });
       } else if (k > .45) {
         const s = s01(.45, 1, k);

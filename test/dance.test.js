@@ -1,12 +1,15 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Bot } from '../src/game.js';
+import { Fall } from '../src/fall.js';
 import { HOUR } from '../src/twin.js';
-import { STEP, len, sub, mul, solve, mouseFor, stepBolt } from '../src/physics.js';
+import { STEP, add, camera, len, sub, mul, nrm, solve, mouseFor, stepBolt } from '../src/physics.js';
+import { projectFast } from '../src/lines.js';
 import { stage } from './helpers.js';
 
-const danceGame = (seed = 1, fall = HOUR.go + .2, started = true) => {
+const danceGame = (seed = 1, fall = HOUR.go + .2, started = true, aspect = 1.7) => {
   const g = stage(2, seed);
+  g.players[0].aspect = aspect;
   g.boss = {
     hp: 1, max: 5, phase: 2, form: 1, charge: 0, flash: 0, shield: 0, open: 0, guard: 0,
     safe: 0, volley: 0, next: 0, cracks: 0, spin: .4,
@@ -25,6 +28,23 @@ const danceGame = (seed = 1, fall = HOUR.go + .2, started = true) => {
   g.stop = 0;
   g.rate = 1;
   g.rules.assist = 0;
+  return g;
+};
+
+const filmGame = (seed, aspect, side) => {
+  const g = stage(2, seed);
+  g.players[0].aspect = aspect;
+  g.boss = {
+    hp: 1, max: 8, phase: 0, form: 0, charge: 0, flash: 0, shield: 0, open: 0, guard: 0,
+    safe: 0, volley: 0, next: 0, cracks: 0, spin: .4, dive: null, dives: 0, calm: 0,
+    move: { kind: 0, dur: 2.6, t0: g.t, s: [1.2, 19, 5], v: [0, 0, 0], ph: 0, dir: 1, c: .6 }
+  };
+  g.left = 15;
+  g.things = [];
+  const a = g.angAt(0, g.t) + side, at = [5 * Math.cos(a), 0, 5 * Math.sin(a)];
+  g.bossAt = () => at;
+  g.hitBoss({ owner: 0, heavy: false, vol: { live: 1, hit: false, free: false, boss: false }, bent: 0, path: [at], sim: { p: at } }, false);
+  g.drain();
   return g;
 };
 
@@ -211,6 +231,104 @@ test('equal seeds produce identical dance waves and end states', () => {
     return states;
   };
   assert.deepEqual(run(371), run(371));
+});
+
+test('the film keeps the second hole and living targets in view on both sides', () => {
+  const outside = (cam, p) => {
+    const q = [0, 0];
+    return !projectFast(cam, p[0], p[1], p[2], q) || Math.abs(q[0]) > cam.aspect || Math.abs(q[1]) > 1;
+  };
+  for (const aspect of [.46, 1.33]) {
+    let holeOutside = 0, holes = 0, targetOutside = 0, targets = 0;
+    for (const side of [-1, 1]) for (let seed = 1; seed <= 10; seed++) {
+      const g = filmGame(seed, aspect, side), initialLift = g.liftAt(0);
+      assert.equal(g.fall, 0, 'the seraph death starts the film');
+      for (let frame = 0; frame < Math.ceil(HOUR.end / STEP) + 2; frame++) {
+        g.tick(STEP);
+        if (frame % 24 === 0 && g.dance) {
+          const cam = g.cam(0), second = g.second();
+          if (outside(cam, second.p)) holeOutside++;
+          holes++;
+          for (const o of g.live()) {
+            if (outside(cam, g.at(o))) targetOutside++;
+            targets++;
+          }
+        }
+        g.drain();
+      }
+      assert.ok(g.over, `aspect ${aspect}, side ${side}, seed ${seed} did not finish the film`);
+      assert.ok(g.liftAt(0) > initialLift, `aspect ${aspect}, side ${side}, seed ${seed} did not rise during the film`);
+    }
+    assert.ok(holeOutside / holes < .08 && targetOutside / targets < .08,
+      `aspect ${aspect}: ${holeOutside}/${holes} second-hole positions and ${targetOutside}/${targets} living targets were outside`);
+  }
+});
+
+test('fall orbit matches game state and zoom covers tall, middle, and wide windows', () => {
+  for (const aspect of [.46, 1.33, 1.7]) {
+    const g = danceGame(25, HOUR.go, true, aspect), F = new Fall(g.boss.fell, g.cam(0), g.gentle, g.a2, g.roll);
+    if (aspect < .7) {
+      assert.ok(g.roll);
+      g.fall = HOUR.go + 4;
+      assert.equal(g.zoom(), .83);
+    } else if (aspect < 1.6) {
+      assert.equal(g.roll, null);
+      g.fall = HOUR.go + 4;
+      assert.equal(g.zoom(), .9);
+    } else {
+      assert.equal(g.roll, null);
+      g.fall = HOUR.go + 4;
+      assert.equal(g.zoom(), 1);
+    }
+    for (const f of [HOUR.open + .01, 3, 9, HOUR.merge - .3]) {
+      g.fall = f;
+      const a = F.twin(f), b = g.second();
+      assert.deepEqual(a.p, b.p, `aspect ${aspect}, fall ${f}`);
+      assert.equal(a.m, b.m);
+      assert.equal(a.a, b.a);
+    }
+  }
+  const g = stage(2), p = g.players[0];
+  p.aspect = .46; p.mx = .37; p.my = -.42;
+  assert.deepEqual(g.cam(0), camera(g.angAt(0, g.t), g.liftAt(0, g.t), p.mx, p.my, p.aspect));
+});
+
+test('dance comets use the right tall and wide axes; near roses and wave order stay exact', () => {
+  for (const aspect of [.46, 1.7]) {
+    const g = danceGame(61, HOUR.go, true, aspect), tall = aspect < .7, seat = g.seat(g.t);
+    g.rand = () => 0;
+    g.danceComet();
+    const comet = g.live().find(o => o.type === 'comet');
+    assert.deepEqual(comet.m, add(mul(seat.n, Math.cos(.7)), tall ? seat.s : seat.u, tall ? .3 * Math.sin(.7) : Math.sin(.7)));
+    assert.deepEqual(comet.s, tall ? seat.u : seat.s);
+  }
+
+  const g = danceGame(62, HOUR.go, true, .46), seat = g.seat(g.t);
+  g.things = [];
+  g.setRules();
+  assert.equal(g.rules.assist, .034);
+  g.rand = () => 0;
+  g.danceNear(1); g.danceNear(1); g.danceNear(-1);
+  const near = g.live().filter(o => o.near);
+  assert.deepEqual(near.map(o => o.near), [1, -1]);
+  for (const o of near) assert.deepEqual(g.at(o), add(add(mul(seat.n, -6.8), seat.s, o.near * 1.9), seat.u, -.8));
+  g.danceMoon();
+  assert.equal(g.live().find(o => o.moon).r, 2.6);
+
+  const waves = [], names = ['danceNear', 'danceMoon', 'danceDrifters', 'danceCluster', 'danceComet', 'dancePlume'];
+  for (const name of names) g[name] = (...args) => waves.push([name, ...args]);
+  let draws = 0;
+  g.rand = () => { draws++; return 0; };
+  for (let i = 0; i < 6; i++) g.danceWave();
+  assert.equal(draws, 6, 'each wave draws its side before making its pattern');
+  assert.deepEqual(waves, [
+    ['danceNear', 1], ['danceNear', -1], ['danceMoon'], ['danceDrifters', 1],
+    ['danceCluster', 3], ['danceNear', -1],
+    ['danceComet'], ['dancePlume'], ['dancePlume'], ['danceNear', -1],
+    ['danceMoon'], ['danceNear', -1], ['danceDrifters', 1],
+    ['dancePlume'], ['dancePlume'], ['danceNear', -1],
+    ['danceNear', -1], ['danceDrifters', 1], ['danceComet']
+  ]);
 });
 
 test('the optional second pull changes a shot, while no second pull stays identical', () => {

@@ -1092,6 +1092,7 @@ vec4 torn(vec3 x, vec3 d, vec2 f, float M) {
     vec3 place = vec3(c * xp.x - s * xp.y, 0.0, s * xp.x + c * xp.y);
     vec3 way = vec3(c * dp.x - s * dp.y, d.y, s * dp.x + c * dp.y);
     vec4 g = disc(place, way, f / M);
+    g.rgb *= 0.82;
     g.rgb *= 1.5;
     return g * mini;
   }
@@ -1111,6 +1112,7 @@ vec4 torn(vec3 x, vec3 d, vec2 f, float M) {
   vec3 place = vec3(c * x.x - s * x.z, 0.0, s * x.x + c * x.z);
   vec3 way = vec3(c * d.x - s * d.z, d.y, s * d.x + c * d.z);
   vec4 g = disc(place, way, f);
+  g.rgb *= 0.82;
   float hot = gap * arm + 0.35 * tear * exp(-3.0 * abs(w));
   float k = sat(grain + 0.45);
   g.rgb = g.rgb * (1.0 + 1.6 * hot)

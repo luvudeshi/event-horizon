@@ -33,9 +33,9 @@ export function aimDir(cam, mx, my) {
 }
 
 // Repeated projection correction compensates for mx/my also tilting the camera frame.
-export function mouseFor(ang, lift, aspect, d) {
+export function mouseFor(ang, lift, aspect, d, zoom = 1) {
   let mx = 0, my = 0;
-  const focal = focalFor(aspect);
+  const focal = focalFor(aspect) * zoom;
   for (let i = 0; i < 24; i++) {
     const cam = camera(ang, lift, mx, my, aspect), z = Math.max(.15, dot(d, cam.F));
     mx = clamp(mx + (dot(d, cam.S) / z * focal / aspect - mx) * .55, -1, 1);

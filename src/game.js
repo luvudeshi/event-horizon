@@ -1,4 +1,4 @@
-import { camera, aimDir, stepBolt, refine, solve, solveRound, solveBehind, contact, headOn, project, mouseFor, add, sub, mul, dot, len, nrm, cross, clamp, SPEED, STEP } from './physics.js';
+import { camera, aimDir, stepBolt, refine, solve, solveRound, solveBehind, contact, headOn, project, seenDir, mouseFor, add, sub, mul, dot, len, nrm, cross, clamp, SPEED, STEP } from './physics.js';
 import { HOUR, orbit as secondOrbit } from './twin.js';
 
 export const TICK = 1 / 120;
@@ -10,14 +10,15 @@ export const ACTS = [
 ];
 
 const DUEL = { name: 'Duel', sub: 'First to five hits.', len: 75, bend: 1.7, trace: .6, assist: .018 };
-const DANCE = { name: 'Two holes', sub: 'Shoot between them.', len: 14, bend: 1.7, trace: 1.05, assist: .014 };
+const DANCE = { name: 'Two holes', sub: 'Shoot between them.', len: 14, bend: 1.7, trace: 1.05, assist: .034 };
 export const PERKS = { split: 'Three-way shot', blast: 'Every kill explodes', echo: 'Shots repeat', lens: 'Longer trace' };
 
 const CARD = 2.1, PICK = 6, RELOAD = .28, BODY = .95, FULL = 8, MOST = 12, SLOW = .22, FREEZE = .05, HOLD = .18, FOCUS_TIME = 1.8;
 const HEAVY_COST = .45, HEAVY_RAD = .4, FRONT = Math.cos(70 / 57.2958), REEL = 2.1, QUASAR = 7, BLAST = 2.6, CINE_GAP = 11, BOSS_HP = 8;
 const SEATS = [.17, .52, .10], BOSS_RAD = [1.9, 1.7], FORM_HP = 5, FORM_SAFE = 2.1, FORM_REEL = .5, FORM_LEFT = 16;
 const FEATHER = { charge: 2.4, gap: .22, life: 1.9, rad: .9, heavy: 1.4, near: 3, pts: 120, back: .35 }, RINGS = [3.6, 4.6, 6.4];
-const DIVE = { first: 7, again: 12, fold: 1.1, wait: 3.8, lunge: 1.25, r: 4.6, pts: 1500, ease: 2 };
+const DIVE = { first: 7, again: 12, fold: 1.1, wait: 3.8, lunge: 1.25, r: 4.6, pts: 1500, near: .21, far: .48, way: [.37, .395, .42] };
+const TALL = { wide: .17, mid: .1, roll: 1.2 };
 const LIT = [[.4, .1], [.86, .03], [1.06, .035]];
 const KIND = {
   drifter: { rad: .68, pts: 100 }, volatile: { rad: .74, pts: 120 }, warden: { rad: .9, pts: 200 },
@@ -78,6 +79,7 @@ export class Game {
     this.shown = 0;
     this.lit = 0;
     this.fall = null;
+    this.roll = null;
     this.first = null;
     this.hold = 0;
     this.still = false;
@@ -124,9 +126,18 @@ export class Game {
     return r.from + (r.to - r.from) * smooth((t - r.t0) / r.dur);
   }
 
+  zoom(t = this.t) {
+    const aspect = this.players[0].aspect;
+    if (this.fall === null || aspect >= 1.6) return 1;
+    const f = this.fall + t - this.t;
+    return 1 - (aspect < .7 ? TALL.wide : TALL.mid) * smooth((f - .3) / 1.7) * (1 - smooth((f - HOUR.merge) / 1.5));
+  }
+
   cam(i, t = this.t) {
     const p = this.players[i];
-    return camera(this.angAt(i, t), this.liftAt(i, t), p.mx, p.my, p.aspect);
+    const cam = camera(this.angAt(i, t), this.liftAt(i, t), p.mx, p.my, p.aspect);
+    cam.focal *= this.zoom(t);
+    return cam;
   }
 
   posOf(i, t = this.t) {
@@ -137,7 +148,7 @@ export class Game {
     if (this.fall === null) return null;
     const f = this.fall + t - this.t;
     if (f < HOUR.open || f >= HOUR.merge) return null;
-    return secondOrbit(f, this.a2, this.gentle);
+    return secondOrbit(f, this.a2, this.gentle, undefined, this.roll);
   }
 
   pullers(t0 = this.t) {
@@ -146,7 +157,7 @@ export class Game {
     return u => {
       const step = Math.round(u / STEP);
       if (cache[step] !== undefined) return cache[step];
-      const f = fall + t0 - now + step * STEP, q = f >= HOUR.open && f < HOUR.merge ? secondOrbit(f, this.a2, this.gentle) : null;
+      const f = fall + t0 - now + step * STEP, q = f >= HOUR.open && f < HOUR.merge ? secondOrbit(f, this.a2, this.gentle, undefined, this.roll) : null;
       const value = q ? { p: q.p, m: q.m * q.a } : null;
       cache[step] = value;
       return cache[step];
@@ -167,6 +178,10 @@ export class Game {
     if (o.type === 'drifter' && o.first) {
       const { n, s, u } = this.seat(t);
       return add(add(mul(n, -6), s, .32 * Math.sin(age * .8)), u, .22 * Math.sin(age * 1.1));
+    }
+    if (o.type === 'drifter' && o.near) {
+      const { n, s, u } = this.seat(t), wide = this.players[0].aspect < .7 ? 1.9 : 2.7;
+      return add(add(mul(n, -6.8), s, o.near * wide + .3 * Math.sin(age * .8)), u, o.up + .3 * Math.sin(age * 1.1));
     }
     if (o.type === 'bell') {
       const { n, s, u } = this.seat(t);
@@ -189,7 +204,7 @@ export class Game {
       return add(mul(o.m, Math.cos(a) * r), o.s, Math.sin(a) * r);
     }
     if (o.moon) {
-      const q = this.second(t) || this.mergeAt || secondOrbit(HOUR.merge - 1e-6, this.a2, this.gentle);
+      const q = this.second(t) || this.mergeAt || secondOrbit(HOUR.merge - 1e-6, this.a2, this.gentle, undefined, this.roll);
       return add(q.p, orbPos(o, age));
     }
     if (o.type === 'diver' || o.type === 'plume') {
@@ -322,7 +337,8 @@ export class Game {
     const hard = 1 + .6 * (1 - clamp(this.left / this.rules.len, 0, 1)) + .2 * this.act;
     const views = [];
     for (const age of [0, 1.2, 2.4, 3.6, 4.8]) {
-      const t = t1 + age, cam = camera(this.angAt(0, t), this.liftAt(0, t));
+      const t = t1 + age, ang = this.angAt(0, t), lift = this.liftAt(0, t), cam = this.fall !== null ? camera(ang, lift, 0, 0, this.players[0].aspect) : camera(ang, lift);
+      if (this.fall !== null) cam.focal *= this.zoom(t);
       const eye = this.boss && this.boss.form === 1 ? project(cam, this.bossAt(t)) : null;
       views.push({ cam, eye });
     }
@@ -348,11 +364,12 @@ export class Game {
   fault(cam, p, eye = null, t = this.t) {
     const q = project(cam, p);
     const two = this.second(t), E = cam.E;
-    const hidden = two && (len(sub(p, two.p)) < 2.2 || (() => {
+    const across = this.fall === null ? 1.4 : Math.min(1.4, cam.aspect * .94 - .05);
+    const hidden = two && (len(sub(p, two.p)) < 2.8 || (() => {
       const line = sub(two.p, E), d = sub(p, E), w = dot(d, line) / dot(line, line);
       return w > 1 && len(sub(d, mul(line, w))) < 2.9 * two.m;
     })());
-    return q === null || Math.abs(q[0]) > 1.4 || q[1] > .8 || q[1] < -.78 || q[1] > .56 && Math.abs(q[0]) < .42 || hidden ||
+    return q === null || Math.abs(q[0]) > across || q[1] > .8 || q[1] < -.78 || q[1] > .56 && Math.abs(q[0]) < .42 || hidden ||
       dot(p, cam.E) < -.95 * len(p) * cam.R || len(sub(p, cam.E)) < 5 || eye !== null && Math.hypot(q[0] - eye[0], q[1] - eye[1]) < .46;
   }
 
@@ -467,9 +484,14 @@ export class Game {
     } else if (this.boss && this.boss.phase === 1) {
       if (n % 2) this.cluster(2);
       else { this.drifters(2); this.diver(); }
-    } else if (n % 4 === 2) {
+    } else if (n % 4 === 2 && !this.diveSoon()) {
       this.comet(); this.drifters(1);
     } else this.drifters(2);
+  }
+
+  diveSoon() {
+    const B = this.boss;
+    return !!B && B.form === 0 && B.dives < 2 && B.calm > (B.dives ? DIVE.again : DIVE.first) - 5.2;
   }
 
   spawnTick(dt) {
@@ -506,9 +528,15 @@ export class Game {
 
   danceMoon() {
     this.dancePut('drifter', {
-      moon: true, r: 2.3, a: this.rand() * 6.283, w: this.rand() < .5 ? -1.3 : 1.3,
+      moon: true, r: 2.6, a: this.rand() * 6.283, w: this.rand() < .5 ? -1.3 : 1.3,
       inc: (this.rand() - .5), node: this.rand() * 6.283
     });
+  }
+
+  danceNear(side) {
+    // Keep at most one near rose on each side so both remain readable.
+    if (this.live().some(o => o.near === side)) return;
+    this.dancePut('drifter', { near: side, up: (this.rand() - .5) * 1.6 });
   }
 
   dancePlume() {
@@ -519,21 +547,21 @@ export class Game {
 
   danceComet() {
     if (!this.danceRoom()) return;
-    const { n, s, u } = this.seat(this.t), up = this.rand() < .7 ? .7 : -.8;
+    const { n, s, u } = this.seat(this.t), up = this.rand() < .7 ? .7 : -.8, tall = this.players[0].aspect < .7;
     this.dancePut('comet', {
       r: 5 + this.rand(), life: 5.2, side: this.rand() < .5 ? -1 : 1,
-      m: add(mul(n, Math.cos(up)), u, Math.sin(up)), s
+      m: add(mul(n, Math.cos(up)), tall ? s : u, tall ? .3 * Math.sin(up) : Math.sin(up)), s: tall ? u : s
     });
   }
 
   danceWave() {
-    const n = this.wave++ % 6;
-    if (n === 0) { this.danceMoon(); this.danceMoon(); this.danceDrifters(2); }
-    else if (n === 1) this.danceCluster(3);
-    else if (n === 2) { this.danceComet(); this.dancePlume(); this.dancePlume(); }
-    else if (n === 3) { this.danceMoon(); this.danceDrifters(2); }
-    else if (n === 4) { this.dancePlume(); this.dancePlume(); this.dancePlume(); }
-    else { this.danceCluster(2); this.danceComet(); }
+    const side = this.rand() < .5 ? -1 : 1, n = this.wave++ % 6;
+    if (n === 0) { this.danceNear(1); this.danceNear(-1); this.danceMoon(); this.danceDrifters(1); }
+    else if (n === 1) { this.danceCluster(3); this.danceNear(side); }
+    else if (n === 2) { this.danceComet(); this.dancePlume(); this.dancePlume(); this.danceNear(side); }
+    else if (n === 3) { this.danceMoon(); this.danceNear(side); this.danceDrifters(1); }
+    else if (n === 4) { this.dancePlume(); this.dancePlume(); this.danceNear(side); }
+    else { this.danceNear(side); this.danceDrifters(1); this.danceComet(); }
   }
 
   danceTick(dt) {
@@ -579,7 +607,7 @@ export class Game {
       const dive = this.boss.dive;
       const target = { kind: 'boss', type: 'boss', rad: this.bossRad(), shield: this.boss.shield, from: this.boss.safe, at: u => this.bossAt(t0 + u) };
       if (this.bossHides()) {
-        target.ease = DIVE.ease;
+        target.round = true;
         target.aim = u => {
           const at = this.bossAt(t0 + u);
           return add(at, nrm(cross(at, [0, 1, 0])), 1.6);
@@ -617,26 +645,20 @@ export class Game {
   assist(i, from, dir, heavy) {
     const bend = this.rules.bend, grow = heavy ? HEAVY_RAD : 0;
     const two = this.fall === null ? null : this.pullers(this.t);
-    let best = null, cost = this.rules.assist * (heavy ? 1.3 : 1);
+    const most = this.rules.assist * (heavy ? 1.3 : 1);
+    let best = null, cost = most;
     const offer = (d, c) => { if (c < cost) { cost = c; best = d; } };
     for (const T of this.targets(i)) {
       const late = c => c && (!(T.from > 0) || c.t > T.from);
       const valid = c => late(c) && (this.fall === null || !T.thing || this.lasts(T.thing, c.t));
       const c = contact(from, dir, bend, T.at, (T.rad + grow) * .92, 2.6, two);
       if (valid(c) && !this.isBlocked(T, c, heavy)) return dir;
-      if (!c && T.ease) {
-        const n = nrm(mul(from, -1)), e = nrm(add(dir, n, -dot(dir, n)));
-        for (const k of [1, -1, 2, -2]) {
-          const d = nrm(add(dir, e, k * this.rules.assist * T.ease * .5));
-          const q = contact(from, d, bend, T.at, T.rad * .95, 2.6, two);
-          if (q) {
-            offer(d, Math.abs(k) * this.rules.assist * .45);
-            break;
-          }
-        }
+      if (T.round) {
+        const d = c ? null : this.round(from, dir, bend, T, grow);
+        if (d) offer(d, most * .5);
         continue;
       }
-      const s = refine(from, dir, bend, T.at, 5, T.rad * .5, two), a = angle(s.dir, dir) / (T.ease || 1);
+      const s = refine(from, dir, bend, T.at, 5, T.rad * .5, two), a = angle(s.dir, dir);
       if (s.dist < T.rad && a < cost) {
         if (this.fall !== null || T.from > 0) {
           const meeting = contact(from, s.dir, bend, T.at, T.rad + grow, 2.6, two);
@@ -657,6 +679,18 @@ export class Game {
       }
     }
     return best || dir;
+  }
+
+  // While the seraph hides, turn a shot at its flames out to the way round the hole that meets it.
+  round(from, dir, bend, T, grow) {
+    const n = nrm(mul(from, -1)), x = angle(dir, n);
+    if (x < DIVE.near || x > DIVE.far) return null;
+    const e = nrm(add(dir, n, -dot(dir, n)));
+    for (const w of x < DIVE.way[1] ? DIVE.way : DIVE.way.slice().reverse()) {
+      const d = add(mul(n, Math.cos(w)), e, Math.sin(w));
+      if (contact(from, d, bend, T.at, (T.rad + grow) * .95)) return d;
+    }
+    return null;
   }
 
   press(i) {
@@ -720,16 +754,18 @@ export class Game {
       id: ++this.ids, owner, heavy, vol, up, t: 0, t0: this.t, rem: 0, n: 0, bent: 0, kills: 0,
       p: from.slice(), v: mul(dir, SPEED), path: [from.slice()], sim: { p: from.slice(), v: mul(dir, SPEED) }
     };
+    if (owner === 0 && this.bossHides()) b.due = !!contact(from, dir, this.rules.bend, u => this.bossAt(this.t + u), this.bossRad() + (heavy ? HEAVY_RAD : 0));
     this.bolts.push(b);
     return b;
   }
 
   trace(i) {
-    const c = this.cam(i), p = this.players[i], b = { p: c.E.slice(), v: mul(aimDir(c, p.mx, p.my), SPEED) };
-    const T = this.targets(i), heavy = p.focusing, pts = [], two = this.fall === null ? null : this.pullers(this.t);
+    const c = this.cam(i), p = this.players[i], raw = aimDir(c, p.mx, p.my);
+    const T = this.targets(i), heavy = p.focusing, hiding = this.bossHides(), pts = [], two = this.fall === null ? null : this.pullers(this.t);
+    const b = { p: c.E.slice(), v: mul(hiding ? this.assist(i, c.E, raw, heavy) : raw, SPEED) };
     let lock = false, dead = false, hit = 0, between = false;
-    const hiding = this.bossHides(), N = Math.round(this.rules.trace * 420 * (hiding ? 1.35 : 1));
-    // Trace shows raw aim; only the fired volley gets assist.
+    const N = Math.round(this.rules.trace * 420 * (hiding ? 1.35 : 1));
+    // During the hide the trace follows the round-shot assist; otherwise it stays on raw aim.
     for (let n = 0; n < N; n++) {
       const r = stepBolt(b, this.rules.bend, STEP, two && two(n * STEP));
       if (r < 1) { pts.push(b.p.slice()); break; }
@@ -891,7 +927,7 @@ export class Game {
 
   mergeDance() {
     this.merged = true;
-    this.mergeAt = secondOrbit(HOUR.merge - 1e-6, this.a2, this.gentle);
+    this.mergeAt = secondOrbit(HOUR.merge - 1e-6, this.a2, this.gentle, undefined, this.roll);
     this.emit('merge', {});
     this.echoes = [];
     for (const b of this.bolts) {
@@ -923,14 +959,9 @@ export class Game {
     if (B.form === 0) {
       B.calm += dt;
       if (B.dives < 2 && B.volley === 0 && B.safe === 0 && B.charge < .45 && this.left > 9 && B.calm >= (B.dives ? DIVE.again : DIVE.first)) {
-        B.dives++;
-        const dir = Math.sign(this.bossParams(this.t)[0]) || 1;
-        B.dive = { t: 0, dir, struck: false };
-        B.calm = 0;
-        B.charge = 0;
-        B.guard = 0;
-        this.bossMove(4, DIVE.fold, dir);
-        this.emit('dive', { at: this.bossAt(), n: B.dives });
+        // Let the boss's own bolt clear before starting a dive.
+        if (this.bolts.some(b => b.owner === 'boss' && !b.dead)) return;
+        this.startDive();
         return;
       }
     }
@@ -966,8 +997,35 @@ export class Game {
     }
   }
 
+  startDive() {
+    const B = this.boss;
+    B.dives++;
+    const dir = Math.sign(this.bossParams(this.t)[0]) || 1;
+    B.dive = { t: 0, dir, struck: false };
+    B.calm = 0;
+    B.charge = 0;
+    B.guard = 0;
+    this.bossMove(4, DIVE.fold, dir);
+    this.emit('dive', { at: this.bossAt(), n: B.dives });
+    for (const o of this.live()) if (this.inWay(o)) {
+      o.flash = 1;
+      this.emit('gone', { at: this.at(o), kind: o.type });
+    }
+    for (const b of this.bolts) if (b.vol) b.vol.saved = true;
+  }
+
+  inWay(o) {
+    for (let u = 0; u <= 4.5; u += .5) {
+      const E = this.posOf(0, this.t + u), d = seenDir({ E, R: len(E), S: [1, 0, 0] }, this.at(o, this.t + u));
+      if (d && angle(d, nrm(mul(E, -1))) < .45) return true;
+    }
+    return false;
+  }
+
   diveTick(dt) {
     const B = this.boss, d = B.dive, before = d.t;
+    // Hold the lunge until every shot aimed to meet the hidden boss has landed.
+    if (before + dt >= DIVE.fold + DIVE.wait && this.bossHides() && this.bolts.some(b => b.due && !b.dead)) return;
     d.t += dt;
     B.shield = clamp(B.shield - 5 * dt, 0, 1);
     const hit = DIVE.fold + DIVE.wait;
@@ -1088,6 +1146,10 @@ export class Game {
       const base = this.angAt(0, this.t), diff = Math.atan2(Math.sin(Math.atan2(at[2], at[0]) - base), Math.cos(Math.atan2(at[2], at[0]) - base));
       const side = diff < 0 ? -1 : 1;
       this.a2 = base + 1.2 * side;
+      if (this.players[0].aspect < .7) {
+        const a = base + .05 * 9;
+        this.roll = { n: [-Math.cos(a) * Math.cos(.45), -Math.sin(.45), -Math.sin(a) * Math.cos(.45)], k: TALL.roll };
+      }
       this.rise = { from: this.liftAt(0), to: .45, t0: this.t + (this.gentle ? HOUR.open - .01 : .5), dur: this.gentle ? .01 : 1.5 };
       this.nova = HOUR.end;
       this.danced = 0;
@@ -1549,7 +1611,7 @@ export class Bot {
 
   point(g, P, t) {
     const p = g.players[this.i];
-    P.goal = mouseFor(g.angAt(this.i, t), g.liftAt(this.i, t), p.aspect, nrm(add(P.dir, P.err)));
+    P.goal = mouseFor(g.angAt(this.i, t), g.liftAt(this.i, t), p.aspect, nrm(add(P.dir, P.err)), g.zoom(t));
   }
 
   track(g, P) {

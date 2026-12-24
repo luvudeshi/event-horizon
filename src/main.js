@@ -259,14 +259,16 @@ function room(d, text, h, spots, secs = 2, i = 0, from = 0) {
   const avoid = S.mode === 'duel' ? [{ rad: .95, at: t => g.posOf(1 - i, t) }] : g.things.filter(q => !q.flash).map(q => ({ rad: q.rad, at: t => g.at(q, t) }));
   if (g.boss?.hp > 0) avoid.push({ rad: 1.9, at: t => g.bossAt(t) });
   if (g.dance) avoid.push({ rad: 1.5, at: t => g.second(t)?.p || [0, 0, 0] }, { rad: 2.2, at: () => [0, 0, 0] });
-  return spots.map((y, n) => {
+  const best = spots.map((y, n) => {
     let cost = y > 0 ? 3 + n * .1 : n * .5;
     for (const thing of avoid) for (let k = 0; k <= 5; k++) {
       const p = thing.at(g.t + from + secs * k / 5), r = 1.2 * thing.rad / Math.max(2, len(sub(p, cam.E))) * cam.focal;
       if (projectFast(cam, p[0], p[1], p[2], spot) && Math.abs(spot[0]) < W + r + .05 && spot[1] > y - .18 - r && spot[1] < y + h * 1.5 + .02 + r) cost++;
     }
     return { y, cost };
-  }).reduce((a, b) => b.cost < a.cost ? b : a).y;
+  }).reduce((a, b) => b.cost < a.cost ? b : a);
+  room.full = best.cost - (best.y > 0 ? 3 : 0) > 4;
+  return best.y;
 }
 
 const LABEL = { SLINGSHOT: 'Slingshot', BACKSTAB: 'From behind', 'FULL CIRCLE': 'Full circle', COMET: 'Comet', ROUND: 'Round the hole', BETWEEN: 'Between two holes' };
@@ -282,7 +284,9 @@ function say(text, o = {}, i = 0) {
   const d = S.mode === 'duel' ? decks[i] : decks[0], low = d.low ?? d.base(S.g.players[0].aspect);
   const aspect = S.g.players[0].aspect, dance = S.g.fall !== null, tall = aspect < .7;
   const spots = dance && tall ? [.42, .36] : [dance ? -.7 : low > 0 ? -.6 : low, dance ? .42 : tall ? .46 : .36];
-  d.call(text, { ...o, low: o.low ?? room(d, text, .1, spots, o.life || 1.25, S.mode === 'duel' ? i : 0) });
+  const y = o.low ?? room(d, text, .1, spots, o.life || 1.25, S.mode === 'duel' ? i : 0);
+  if (S.g.dance && room.full) return;
+  d.call(text, { ...o, low: y });
 }
 
 function shake(k) { S.shake = Math.max(S.shake, k); }
@@ -306,7 +310,7 @@ function apply(e) {
         const last = e.act === 2, tall = S.g.players[0].aspect < .7;
         if (last && !calm()) S.intro = { t: 0, k: 0, skip: -1 };
         cards.act({ ...e, sub: last && tall ? 'Hit the eye before it fires.' : e.sub, wait: last ? (calm() ? .5 : 1.7) : 0 });
-        const spots = tall ? [-.36, .46] : last ? [-.52, S.g.players[0].combo > 1 ? .36 : .46] : [-.6, -.7, ...(S.g.players[0].aspect > 1.4 ? [-.78] : []), .36, ...(e.act === 0 ? [.5] : [])];
+        const spots = tall ? [-.36, e.act === 0 ? .53 : .46] : last ? [-.52, S.g.players[0].combo > 1 ? .36 : .46] : [-.6, -.7, ...(S.g.players[0].aspect > 1.4 ? [-.78] : []), .36, ...(e.act === 0 ? [.5] : [])];
         const from = last ? (calm() ? .5 : 1.5) : 0;
         cards.low = room(cards, e.name, .15, spots, 2, 0, from);
       }
@@ -358,7 +362,8 @@ function apply(e) {
       k.shell(e.at, [1, .95, .85], e.kind === 'bolt' ? 14 : big ? 46 : 26);
       shake(big ? .75 : .42);
       ripple(big ? .9 : .5, e.at, i);
-      if (e.label && e.label !== 'CURVED' && !(e.label === 'CHAIN' && e.chain < 2) && !S.cine) say(e.label === 'CHAIN' ? 'Chain of ' + e.chain : LABEL[e.label] || e.label, { sub: e.bend >= 20 ? Math.round(e.bend) + '° of bend' : '', bold: e.label === 'BETWEEN' }, i);
+      const dance = S.g.fall !== null;
+      if (e.label && e.label !== 'CURVED' && !(e.label === 'CHAIN' && e.chain < (dance ? 4 : 2)) && !(dance && e.label === 'SLINGSHOT') && !S.cine) say(e.label === 'CHAIN' ? 'Chain of ' + e.chain : LABEL[e.label] || e.label, { sub: e.bend >= 20 ? Math.round(e.bend) + '° of bend' : '', bold: e.label === 'BETWEEN' }, i);
       break;
     }
     case 'blast':
@@ -417,7 +422,7 @@ function apply(e) {
       break;
     case 'dive':
       shake(.5);
-      say('Shoot round the hole', { tone: 'ruby', life: e.n > 1 ? 1.9 : 3, keep: true, bold: true, low: S.g.players[0].aspect >= .7 ? -.64 : undefined });
+      say('Shoot round the hole', { life: e.n > 1 ? 1.9 : 3, keep: true, bold: true, low: S.g.players[0].aspect >= .7 ? -.745 : undefined });
       S.keepCall = S.t + 2;
       break;
     case 'lunge':
@@ -471,7 +476,7 @@ function apply(e) {
       k.burst(e.at, [1, .42, .16], 420, 8, { swirl: 1 });
       k.shell(e.at, [1, .9, .75], 120);
       k.feathers(e.at, [1, .45, .1], 60);
-      S.count = { from: Math.max(0, S.g.players[0].score - e.bonus), bonus: e.bonus };
+      S.count = { bonus: e.bonus };
       for (const d of decks) d.clear();
       break;
   }
@@ -507,7 +512,7 @@ function stare(cam, t) {
 function film() {
   const g = S.g;
   if (g.fall === null || g.over && !S.fall) return;
-  if (!S.fall) S.fall = new Fall(g.boss.fell, g.cam(0), g.gentle, g.a2);
+  if (!S.fall) S.fall = new Fall(g.boss.fell, g.cam(0), g.gentle, g.a2, g.roll);
   const f = g.fall;
   if (S.hurry && g.skipFall()) S.hurry = false;
   if (f >= MERGE - 3.2 && !S.fall.start) {
@@ -526,7 +531,7 @@ function film() {
   }
   if (f >= MERGE && !S.fall.merge) {
     S.fall.merge = true;
-    for (const d of decks) d.hush();
+    for (const d of decks) { d.hush(); d.word = null; }
     lightRun([0, 0, 0], 1.6, 1.9);
     if (S.phase === 'play') snd.play({ type: 'collide', k: 'merge' });
     S.flash = Math.max(S.flash, .85);
@@ -742,9 +747,7 @@ function fight(dt) {
   for (const p of S.pops) p.t += dt * (c ? .4 : 1);
   S.pops = S.pops.filter(p => p.t < 1.15);
   for (const d of decks) d.step(dt);
-  S.shown = S.count && g.fall >= MERGE + .4
-    ? mix(S.count.from, p0.score, s01(MERGE + .5, MERGE + 1.7, g.fall || 0))
-    : Math.abs(p0.score - S.shown) < 1 ? p0.score : to(S.shown, c && !S.hitDone ? S.shown : p0.score, 12, dt);
+  S.shown = Math.abs(p0.score - S.shown) < 1 ? p0.score : to(S.shown, c && !S.hitDone ? S.shown : p0.score, 12, dt);
   S.focus = to(S.focus, live && !duel && p0.focusing && !c ? 1 : 0, 11, dt);
   S.shake = Math.max(0, S.shake - 2.1 * dt);
   S.punch = to(S.punch, S.kick, 24, dt);
@@ -940,7 +943,8 @@ function tally() {
   const size = h * (calm() ? 1 : 1 + .06 * Math.sin(Math.PI * s01(MERGE + 1.5, MERGE + 1.9, f)));
   hud.say(num(S.shown), 0, -.83, size, { align: 'center', even: true, alpha: k, extra: .06, color: '#fff0d2', glow: hud.u * .02, back: .8 });
   if (S.count.bonus > 0 || S.g.danced > 0) {
-    const line = '+' + num(S.count.bonus) + ' for speed' + (S.g.danced > 0 ? ', +' + num(S.g.danced) + ' between the holes' : '');
+    const count = s01(MERGE + .6, MERGE + 1.6, f);
+    const line = '+' + num(S.count.bonus * count) + ' for speed' + (S.g.danced > 0 ? ', +' + num(S.g.danced * count) + ' between the holes' : '');
     hud.say(line, 0, -.945, Math.min(.034, (2 * a - .24) / span(line, 1)), { align: 'center', alpha: k, color: '#ffd38a', back: .7 });
   }
 }
@@ -979,7 +983,7 @@ function ready() {
     for (const [k, [a, b]] of Object.entries(PERKS)) {
       chores.push(small(a), small(b), words(() => hud.sign(k, 50, 50, Math.max(13, .036 * hud.u))));
     }
-    for (const s of ['Double score. Time is yours.', 'Shoot between them.', 'Minus 250. Shoot its shots down.', 'Minus 250. Shoot it while it hides.', 'Heavy shots break through', 'Curve in from behind, or hold and release a heavy shot', 'Charging', 'Shoot it', 'Shoot it down', 'in a row', 'degrees of bend', 'Double score', '+0123456789 for speed, +0123456789 between the holes']) chores.push(small(s));
+    for (const s of ['Double score. Time is yours.', 'Shoot between them.', 'Minus 250. Shoot its shots down.', 'Minus 250. Shoot it while it hides.', 'Heavy shots break through', 'Curve in from behind, or hold and release a heavy shot', 'Charging', 'Shoot it', 'Shoot it down', 'Here', 'in a row', 'degrees of bend', 'Double score', '+0123456789 for speed, +0123456789 between the holes']) chores.push(small(s));
     for (const h of [.084, .0745, .07, .05, .056, .053, .046, .15]) chores.push(words(() => hud.say('0123456789,', 0, 0, h, { align: 'center', even: h === .084 || h === .0745 || h === .056 || h === .15, bevel: h > .054 || h === .05 })));
     for (const [text, scale] of [['0123456789,', 1], ['+', 1.06]]) chores.push(words(() => {
       const tallySize = Math.min(.13, .16 * hud.a), tallyOptions = { align: 'center', even: true, alpha: 1, extra: .06, color: '#fff0d2', glow: hud.u * .02, back: .8 };
@@ -998,7 +1002,7 @@ function snapshot(v, world, fx) {
     k: 'state', phase: S.phase, mode: S.mode, act: g.act, name: g.rules.name, bend: g.rules.bend, card: g.card, left: g.left, t: g.t, world, fx: { ...fx, hurt: 0, focus: 0 },
     objs: S.scr ? [] : c ? v.objs : objects(g, -1), boss: g.boss && { hp: g.boss.hp, max: g.boss.max, form: g.boss.form }, quasar: g.quasar,
     cine: c ? { cam: v.cam, bolt: S.hitDone ? null : c.bolt(), deg: c.degrees } : null,
-    players: g.players.map((p, i) => ({ E: g.posOf(i), ang: g.angAt(i, g.t), lift: p.lift, mx: p.mx, my: p.my, aspect: p.aspect, score: p.score, hp: p.hp, combo: p.combo })),
+    players: g.players.map((p, i) => ({ E: g.posOf(i), ang: g.angAt(i, g.t), lift: p.lift, mx: p.mx, my: p.my, aspect: p.aspect, zoom: g.zoom(), score: p.score, hp: p.hp, combo: p.combo })),
     bolts: (g.fall === null || g.dance ? g.bolts : []).map(({ id, owner, heavy, p }) => ({ id, owner, heavy, p })),
     dance: g.dance,
     lit: S.mode === 'duel' ? undefined : g.lit,
